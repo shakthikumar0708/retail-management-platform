@@ -36,11 +36,11 @@
         <button class="primary full" type="submit">Create business account</button>
       </form>
       <form id="invite-accept-form" class="auth-form hidden">
-        <h2>Join a team</h2><p class="muted">Enter the one-time invitation token shared by your business owner.</p>
+        <h2>Join a team</h2><p class="muted">Enter the one-time invitation token shared by your business owner. New users create a password; existing users enter their account password.</p>
         <label>Invitation token<textarea name="token" required minlength="32" maxlength="256" rows="3" placeholder="Paste your invitation token"></textarea></label>
         <label>Your full name<input name="full_name" required minlength="2" maxlength="120" placeholder="Full name"></label>
         <label>Mobile number <span class="optional">optional</span><input name="mobile" type="tel" minlength="7" maxlength="20" placeholder="+91..."></label>
-        <label>Create password <span class="optional">12 characters minimum</span><input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+        <label>Password <span class="optional">Create one, or enter your existing account password</span><input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
         <button class="primary full" type="submit">Accept invitation</button>
       </form>
       <p id="auth-message" class="message" role="alert"></p>
