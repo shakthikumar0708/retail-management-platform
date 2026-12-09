@@ -185,3 +185,43 @@ def test_duplicate_product_sku_returns_safe_conflict(client):
     assert duplicate.status_code == 409
     assert "constraint" not in duplicate.text.lower()
     assert "sql" not in duplicate.text.lower()
+
+
+def test_existing_account_must_prove_password_to_accept_invitation(client):
+    existing = create_owner(client, "existing-user@example.com")
+    owner = create_owner(client, "inviting-owner@example.com")
+    business_id = owner["business"]["id"]
+    invite = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=auth(owner["access_token"]),
+        json={
+            "email": "existing-user@example.com",
+            "role": "cashier",
+            "branch_ids": [owner["first_branch"]["id"]],
+        },
+    )
+    assert invite.status_code == 201, invite.text
+    invitation_token = invite.json()["one_time_invitation_token"]
+
+    wrong_password = client.post("/api/v1/auth/accept-invitation", json={
+        "token": invitation_token,
+        "full_name": "Existing User",
+        "password": "Wrong-Existing-Password-999",
+    })
+    assert wrong_password.status_code == 401
+
+    accepted = client.post("/api/v1/auth/accept-invitation", json={
+        "token": invitation_token,
+        "full_name": "Existing User",
+        "password": "A-Strong-Unique-Password-123",
+    })
+    assert accepted.status_code == 201, accepted.text
+    assert accepted.json()["user"]["id"] == existing["user"]["id"]
+    assert accepted.json()["role"] == "cashier"
+
+    reused = client.post("/api/v1/auth/accept-invitation", json={
+        "token": invitation_token,
+        "full_name": "Existing User",
+        "password": "A-Strong-Unique-Password-123",
+    })
+    assert reused.status_code == 400
