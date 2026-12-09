@@ -35,8 +35,8 @@ class Settings:
                 raise RuntimeError("Production CORS origins must use HTTPS.")
             if not self.trusted_hosts or "*" in self.trusted_hosts:
                 raise RuntimeError("Production TRUSTED_HOSTS must list explicit hostnames.")
-            if not self.rate_limit_storage_uri.startswith(("redis://", "rediss://")):
-                raise RuntimeError("Production rate limiting must use shared Redis storage.")
+            if not self.rate_limit_storage_uri.startswith("rediss://"):
+                raise RuntimeError("Production rate limiting must use Redis over TLS (rediss://).")
 
 
 settings = Settings()
