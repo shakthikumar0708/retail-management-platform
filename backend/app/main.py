@@ -30,7 +30,9 @@ from .settings import settings
 def trusted_proxy_client_ip(request: Request) -> str:
     # Only trust X-Real-IP when this API is deployed behind a proxy you control.
     # The supplied Docker Compose file binds the API to loopback and Nginx overwrites this header.
-    return request.headers.get("x-real-ip") or get_remote_address(request)
+    if settings.trust_proxy_headers:
+        return request.headers.get("x-real-ip") or get_remote_address(request)
+    return get_remote_address(request)
 
 
 limiter = Limiter(key_func=trusted_proxy_client_ip, storage_uri=settings.rate_limit_storage_uri)
