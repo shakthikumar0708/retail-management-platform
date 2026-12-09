@@ -4,52 +4,91 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
-  <title>RetailOS — Business overview</title>
+  <title>RetailOS — Secure workspace</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <aside class="sidebar">
-    <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Commerce workspace</small></div></div>
-    <div class="workspace"><small>WORKSPACE</small><strong>Sample Retail Co.</strong><span>Chennai · 2 branches</span></div>
-    <nav>
-      <a class="active" href="#overview">▦ <span>Overview</span></a>
-      <a href="#sales">◫ <span>Sales & POS</span></a>
-      <a href="#products">□ <span>Products</span></a>
-      <a href="#inventory">▤ <span>Inventory</span></a>
-      <a href="#customers">♡ <span>Customers</span></a>
-      <a href="#reports">▥ <span>Reports</span></a>
-      <a href="#settings">⚙ <span>Settings</span></a>
-    </nav>
-    <div class="sidebar-bottom"><div class="avatar">SA</div><div><strong>Store Admin</strong><small>Business owner</small></div><span class="dots">•••</span></div>
-  </aside>
-
-  <main id="overview">
-    <header class="topbar"><div class="crumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="live-dot">● Demo workspace</span><button class="icon-btn" aria-label="Notifications">♧</button><div class="avatar">SA</div></div></header>
-    <section class="page-heading">
-      <div><p class="eyebrow">WEDNESDAY, DECEMBER 9, 2026</p><h1>Good evening <span>👋</span></h1><p class="muted">Here’s what’s happening across your business today.</p></div>
-      <div class="heading-actions"><select id="branchFilter" aria-label="Branch filter"><option value="all">All branches</option><option value="main">Main Store</option><option value="anna">Anna Nagar</option></select><button class="primary" id="newSale">＋ New sale</button></div>
+  <main id="auth-screen" class="auth-shell">
+    <section class="auth-brand">
+      <div class="brand-mark">R</div>
+      <p class="eyebrow">RETAIL OPERATIONS</p>
+      <h1>One workspace.<br><span>Every store.</span></h1>
+      <p>Manage products, branches and your team from one secure retail workspace.</p>
+      <div class="auth-points"><span>✓ Business-level data isolation</span><span>✓ Owner and branch-level access</span><span>✓ Secure sign-in and audit records</span></div>
     </section>
-
-    <section class="notice"><span class="notice-icon">i</span><div><strong>Preview dashboard</strong><p>Numbers below are sample figures for the interface preview, not live business data.</p></div><span class="notice-tag">SAMPLE DATA</span></section>
-
-    <section class="metrics">
-      <article class="metric"><div class="metric-top"><span>Total sales</span><span class="metric-icon violet">₹</span></div><strong id="salesValue">₹4,28,650</strong><small class="positive">↗ 12.8% <span>vs previous period</span></small><div class="spark"><i style="height:38%"></i><i style="height:54%"></i><i style="height:46%"></i><i style="height:70%"></i><i style="height:58%"></i><i style="height:82%"></i><i style="height:100%"></i></div></article>
-      <article class="metric"><div class="metric-top"><span>Orders</span><span class="metric-icon blue">▣</span></div><strong>836</strong><small class="positive">↗ 8.2% <span>vs previous period</span></small><div class="spark blue-spark"><i style="height:38%"></i><i style="height:50%"></i><i style="height:43%"></i><i style="height:64%"></i><i style="height:57%"></i><i style="height:83%"></i><i style="height:100%"></i></div></article>
-      <article class="metric"><div class="metric-top"><span>Average order value</span><span class="metric-icon amber">↗</span></div><strong>₹480</strong><small class="positive">↗ 3.4% <span>vs previous period</span></small><div class="spark amber-spark"><i style="height:45%"></i><i style="height:40%"></i><i style="height:62%"></i><i style="height:51%"></i><i style="height:74%"></i><i style="height:67%"></i><i style="height:100%"></i></div></article>
-      <article class="metric"><div class="metric-top"><span>Low stock items</span><span class="metric-icon red">!</span></div><strong>12</strong><small class="warning">Needs attention <span>across branches</span></small><div class="stock-line"><span style="width:72%"></span></div><small class="subtle">12 of 42 tracked products</small></article>
+    <section class="auth-card">
+      <div class="brand brand-light"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Retail management platform</small></div></div>
+      <div class="auth-tabs"><button id="show-login" class="tab active" type="button">Sign in</button><button id="show-register" class="tab" type="button">Create business</button></div>
+      <form id="login-form" class="auth-form">
+        <h2>Welcome back</h2><p class="muted">Sign in to continue to your workspace.</p>
+        <label>Email address<input name="email" type="email" autocomplete="username" required maxlength="320" placeholder="you@business.com"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="Your password"></label>
+        <button class="primary full" type="submit">Sign in securely</button>
+      </form>
+      <form id="register-form" class="auth-form hidden">
+        <h2>Set up your business</h2><p class="muted">Create your owner account and first store.</p>
+        <label>Business name<input name="business_name" required minlength="2" maxlength="120" placeholder="Your Store"></label>
+        <label>Your full name<input name="owner_full_name" required minlength="2" maxlength="120" placeholder="Full name"></label>
+        <label>Email address<input name="email" type="email" autocomplete="email" required maxlength="320" placeholder="you@business.com"></label>
+        <label>Mobile number <span class="optional">optional</span><input name="mobile" type="tel" minlength="7" maxlength="20" placeholder="+91..."></label>
+        <label>First branch name<input name="first_branch_name" required minlength="2" maxlength="120" value="Main Store"></label>
+        <label>Password <span class="optional">12 characters minimum</span><input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128" placeholder="Create a strong password"></label>
+        <button class="primary full" type="submit">Create business account</button>
+      </form>
+      <p id="auth-message" class="message" role="alert"></p>
+      <p class="security-note">Your password is hashed before storage. Access tokens are short-lived and kept in memory by this preview.</p>
     </section>
+  </main>
 
-    <section class="content-grid">
-      <article class="panel chart-panel" id="reports">
-        <div class="panel-head"><div><h2>Sales overview</h2><p class="muted">Revenue performance over time</p></div><select id="periodFilter" aria-label="Sales period"><option value="month">This month</option><option value="last">Last month</option><option value="year">This year</option></select></div>
-        <div class="chart-total"><strong>₹4,28,650</strong><span class="positive">↗ 12.8%</span></div>
-        <div class="chart" role="img" aria-label="Illustrative sales trend chart"><div class="y-labels"><span>₹5L</span><span>₹3L</span><span>₹1L</span><span>₹0</span></div><div class="chart-area"><div class="gridlines"><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 700 210" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7567f8" stop-opacity=".25"/><stop offset="1" stop-color="#7567f8" stop-opacity="0"/></linearGradient></defs><path d="M0 165 C45 150 55 160 95 130 S155 145 190 112 S250 125 285 95 S340 117 380 82 S440 110 480 60 S535 82 575 50 S640 58 700 16 L700 210 L0 210Z" fill="url(#fill)"/><path d="M0 165 C45 150 55 160 95 130 S155 145 190 112 S250 125 285 95 S340 117 380 82 S440 110 480 60 S535 82 575 50 S640 58 700 16" fill="none" stroke="#7567f8" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div class="x-labels"><span>1 Dec</span><span>5 Dec</span><span>10 Dec</span><span>15 Dec</span><span>20 Dec</span><span>25 Dec</span><span>Today</span></div></div></div>
-      </article>
-      <article class="panel branch-panel"><div class="panel-head"><div><h2>Branch performance</h2><p class="muted">Sales by location</p></div><a href="#branches">View all</a></div><div class="branch-row"><div class="branch-symbol">⌂</div><div class="branch-info"><strong>Main Store</strong><small>Chennai</small><div class="progress"><i style="width:78%"></i></div></div><div class="branch-amount"><strong>₹2,86,400</strong><small>67% of sales</small></div></div><div class="branch-row"><div class="branch-symbol teal">⌂</div><div class="branch-info"><strong>Anna Nagar</strong><small>Chennai</small><div class="progress teal-progress"><i style="width:42%"></i></div></div><div class="branch-amount"><strong>₹1,42,250</strong><small>33% of sales</small></div></div><div class="branch-foot"><span class="positive">↗ 9.6%</span> combined branch growth</div></article>
+  <main id="workspace" class="workspace-shell hidden">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Commerce workspace</small></div></div>
+      <div class="tenant-card"><small>BUSINESS</small><select id="business-select" aria-label="Select business"></select><span id="role-label">Owner</span></div>
+      <nav><a class="active" href="#catalogue">▦ <span>Products</span></a><a href="#branches">⌂ <span>Branches</span></a><a href="#inventory">▤ <span>Inventory</span></a><a href="#team">♙ <span>Team access</span></a></nav>
+      <div class="sidebar-bottom"><div class="avatar" id="user-avatar">U</div><div class="user-info"><strong id="user-name">User</strong><small id="user-email"></small></div><button id="logout" class="logout" type="button">Sign out</button></div>
+    </aside>
+    <section class="main-panel">
+      <header class="topbar"><div><small>WORKSPACE / MANAGEMENT</small><h1 id="business-title">Business</h1></div><div class="top-right"><span class="secure-indicator">● Secure session</span><span id="mode-pill" class="mode-pill">Single store</span></div></header>
+      <div id="workspace-message" class="message workspace-message" role="status"></div>
+      <section id="catalogue" class="section">
+        <div class="section-heading"><div><p class="eyebrow">CATALOGUE</p><h2>Products</h2><p class="muted">Products are shared across your branches. Stock is tracked separately at each branch.</p></div><div class="search-box"><input id="product-search" type="search" placeholder="Search name, SKU or barcode"><button id="refresh-products" class="secondary" type="button">Refresh</button></div></div>
+        <form id="product-form" class="panel owner-only hidden">
+          <div class="panel-title"><div><h3>Add a product</h3><p class="muted">Only the business owner can change the shared catalogue.</p></div><span class="access-pill">OWNER</span></div>
+          <div class="form-grid">
+            <label>Product name<input name="name" required maxlength="160" placeholder="e.g. Cotton T-Shirt"></label>
+            <label>SKU<input name="sku" required maxlength="64" placeholder="TSH-001"></label>
+            <label>Barcode<input name="barcode" maxlength="128" placeholder="Optional"></label>
+            <label>Category<input name="category" maxlength="100" placeholder="Apparel"></label>
+            <label>Price (₹)<input name="unit_price" type="number" min="0" step="0.01" required></label>
+            <label>Tax rate (%)<input name="tax_rate" type="number" min="0" max="100" step="0.001" value="0" required></label>
+          </div>
+          <button class="primary" type="submit">＋ Save product</button>
+        </form>
+        <div class="panel table-panel"><div class="table-title"><h3>Product catalogue</h3><span id="product-count" class="muted">0 products</span></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>SKU</th><th>BARCODE</th><th>PRICE</th><th>TAX</th><th>STATUS</th></tr></thead><tbody id="product-rows"><tr><td colspan="6" class="empty">Sign in to load products.</td></tr></tbody></table></div></div>
+      </section>
+
+      <section id="branches" class="section">
+        <div class="section-heading"><div><p class="eyebrow">STORE NETWORK</p><h2>Branches</h2><p class="muted">Single-store businesses automatically switch to multi-branch mode when another branch is created.</p></div></div>
+        <form id="branch-form" class="panel owner-only hidden inline-form"><label>Branch name<input name="name" required minlength="2" maxlength="120" placeholder="Anna Nagar Store"></label><label>Branch code<input name="code" required minlength="2" maxlength="20" placeholder="ANNANAGAR"></label><button class="primary" type="submit">＋ Add branch</button></form>
+        <div id="branch-list" class="branch-grid"></div>
+      </section>
+
+      <section id="inventory" class="section">
+        <div class="section-heading"><div><p class="eyebrow">STOCK CONTROL</p><h2>Branch inventory</h2><p class="muted">Managers can update stock only at their assigned branches. Cashiers have read-only access.</p></div></div>
+        <form id="inventory-form" class="panel inline-form manager-only hidden"><label>Branch<select name="branch_id" id="inventory-branch" required></select></label><label>Product<select name="product_id" id="inventory-product" required></select></label><label>Quantity<input name="quantity" type="number" min="0" step="0.001" required></label><label>Reorder level<input name="reorder_level" type="number" min="0" step="0.001" value="0" required></label><button class="primary" type="submit">Save stock</button></form>
+        <div class="panel table-panel"><div class="table-title"><h3>Current stock</h3><button id="refresh-inventory" class="secondary" type="button">Refresh</button></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>BRANCH</th><th>SKU</th><th>ON HAND</th><th>REORDER AT</th></tr></thead><tbody id="inventory-rows"><tr><td colspan="5" class="empty">No inventory loaded.</td></tr></tbody></table></div></div>
+      </section>
+
+      <section id="team" class="section">
+        <div class="section-heading"><div><p class="eyebrow">PEOPLE & PERMISSIONS</p><h2>Team access</h2><p class="muted">Invite managers or cashiers to only the branches they are allowed to use.</p></div></div>
+        <div class="panel owner-only hidden"><div class="panel-title"><div><h3>Invite a team member</h3><p class="muted">The invitation is valid for 48 hours and can be used once.</p></div><span class="access-pill">OWNER</span></div>
+          <form id="invite-form" class="inline-form"><label>Email address<input name="email" type="email" required maxlength="320" placeholder="employee@example.com"></label><label>Role<select name="role"><option value="manager">Manager</option><option value="cashier">Cashier</option></select></label><label>Branch access<select id="invite-branches" name="branch_ids" multiple required></select></label><button class="primary" type="submit">Create invitation</button></form>
+          <div id="invite-result" class="invite-result hidden"><strong>One-time invitation token</strong><p>Share it privately with the invited person. It will not be displayed again.</p><code id="invite-token"></code><button id="copy-invite" class="secondary" type="button">Copy token</button></div>
+        </div>
+        <div class="panel permission-guide"><h3>Default role permissions</h3><div class="permission-grid"><div><strong>Owner</strong><p>All business branches, products, team access and settings.</p></div><div><strong>Manager</strong><p>Assigned branches, inventory updates and reports. No owner or team administration.</p></div><div><strong>Cashier</strong><p>Assigned branch catalogue and inventory read access. No catalogue, stock or team changes.</p></div></div></div>
+      </section>
+      <footer>RetailOS · Secure workspace preview · Data access is checked by the API on every request.</footer>
     </section>
-
-    <section class="panel table-panel" id="products"><div class="panel-head"><div><h2>Top selling products</h2><p class="muted">Products with the most units sold</p></div><a href="#products">View catalogue →</a></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>SKU</th><th>UNITS SOLD</th><th>REVENUE</th><th>STOCK STATUS</th></tr></thead><tbody><tr><td><span class="product-avatar lavender">T</span><strong>Cotton T-Shirt</strong></td><td>TSH-001</td><td>248</td><td>₹1,23,752</td><td><span class="status good">In stock</span></td></tr><tr><td><span class="product-avatar peach">B</span><strong>Everyday Backpack</strong></td><td>BAG-014</td><td>126</td><td>₹1,13,274</td><td><span class="status good">In stock</span></td></tr><tr><td><span class="product-avatar mint">W</span><strong>Steel Water Bottle</strong></td><td>BOT-008</td><td>94</td><td>₹32,806</td><td><span class="status low">Low stock</span></td></tr></tbody></table></div></section>
-    <footer>RetailOS preview <span>•</span> Built for growing independent retailers</footer>
   </main>
   <script src="app.js"></script>
 </body>
