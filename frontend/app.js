@@ -204,6 +204,14 @@ $("#show-register").addEventListener("click", () => {
   showMessage($("#auth-message"), "");
 });
 
+$("#show-invite").addEventListener("click", () => {
+  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-invite"));
+  $("#login-form").classList.add("hidden");
+  $("#register-form").classList.add("hidden");
+  $("#invite-accept-form").classList.remove("hidden");
+  showMessage($("#auth-message"), "");
+});
+
 $("#login-form").addEventListener("submit", async event => {
   event.preventDefault();
   const form = formObject(event.currentTarget);
@@ -220,6 +228,16 @@ $("#register-form").addEventListener("submit", async event => {
   try {
     showMessage($("#auth-message"), "Creating your secure workspace…");
     await authenticate("/auth/register", form);
+  } catch (error) { showMessage($("#auth-message"), error.message, "error"); }
+});
+
+$("#invite-accept-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = formObject(event.currentTarget);
+  if (!form.mobile) delete form.mobile;
+  try {
+    showMessage($("#auth-message"), "Validating your invitation…");
+    await authenticate("/auth/accept-invitation", form);
   } catch (error) { showMessage($("#auth-message"), error.message, "error"); }
 });
 
