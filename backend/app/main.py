@@ -1,5 +1,7 @@
+import hashlib
+import secrets
 import uuid
-from decimal import Decimal
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
@@ -16,10 +18,10 @@ from .db import get_db
 from .dependencies import (
     ensure_branch_access, get_current_user, get_membership, require_permission, scoped_branch_ids,
 )
-from .models import AuditLog, Branch, BranchInventory, Business, BusinessMembership, Product, User, UserBranchAccess
+from .models import AuditLog, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, Product, User, UserBranchAccess
 from .schemas import (
-    BranchCreate, InventoryUpsert, LoginRequest, MemberBranchesUpdate, MemberCreate,
-    MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest,
+    AcceptInvitationRequest, BranchCreate, BusinessCreate, InventoryUpsert, LoginRequest,
+    MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest,
 )
 from .security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from .settings import settings
@@ -181,9 +183,7 @@ def me(db: Db, user: CurrentUser):
 
 
 @app.post("/api/v1/businesses", status_code=201, tags=["businesses"])
-def create_business(payload: RegisterRequest, db: Db, user: CurrentUser):
-    # Additional businesses are created by the authenticated account; password and owner
-    # fields are intentionally ignored so the logged-in identity remains the only owner.
+def create_business(payload: BusinessCreate, db: Db, user: CurrentUser):
     business = Business(name=payload.business_name, operating_mode="single_store")
     db.add(business)
     db.flush()
@@ -241,8 +241,8 @@ def create_branch(business_id: uuid.UUID, payload: BranchCreate, db: Db, user: C
     return {"id": str(branch.id), "name": branch.name, "code": branch.code, "operating_mode": business.operating_mode}
 
 
-@app.post("/api/v1/businesses/{business_id}/members", status_code=201, tags=["members"])
-def add_member(business_id: uuid.UUID, payload: MemberCreate, db: Db, user: CurrentUser):
+@app.post("/api/v1/businesses/{business_id}/members/invitations", status_code=201, tags=["members"])
+def create_member_invitation(business_id: uuid.UUID, payload: MemberInviteCreate, db: Db, user: CurrentUser):
     owner = membership_or_404(db, user, business_id)
     require_permission(owner, "members:write")
     if len(set(payload.branch_ids)) != len(payload.branch_ids):
@@ -252,23 +252,95 @@ def add_member(business_id: uuid.UUID, payload: MemberCreate, db: Db, user: Curr
     )).all()
     if len(branches) != len(payload.branch_ids):
         raise HTTPException(status_code=422, detail="One or more branches are invalid for this business.")
-    invited_user = db.scalar(select(User).where(User.email == payload.email.lower()))
+    email = payload.email.lower()
+    existing_user = db.scalar(select(User).where(User.email == email))
+    if existing_user and db.scalar(select(BusinessMembership.id).where(
+        BusinessMembership.business_id == business_id, BusinessMembership.user_id == existing_user.id
+    )):
+        raise HTTPException(status_code=409, detail="This user already belongs to the business.")
+    now = datetime.now(timezone.utc)
+    pending = db.scalars(select(MemberInvitation).where(
+        MemberInvitation.business_id == business_id,
+        MemberInvitation.email == email,
+        MemberInvitation.accepted_at.is_(None),
+    )).all()
+    for item in pending:
+        item.expires_at = now
+    raw_token = secrets.token_urlsafe(40)
+    invitation = MemberInvitation(
+        business_id=business_id, email=email, role=payload.role,
+        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        branch_ids=[str(branch.id) for branch in branches],
+        invited_by=user.id, expires_at=now + timedelta(hours=48),
+    )
+    db.add(invitation)
+    audit(db, business_id, user.id, "member.invited", "invitation", invitation.id, metadata={"role": payload.role})
+    commit_or_conflict(db)
+    return {
+        "invitation_id": str(invitation.id), "email": invitation.email, "role": invitation.role,
+        "expires_at": invitation.expires_at.isoformat(), "one_time_invitation_token": raw_token,
+        "delivery_note": "Share this token only with the invited person. It is not shown again.",
+    }
+
+
+@app.post("/api/v1/auth/accept-invitation", status_code=201, tags=["authentication"])
+@limiter.limit("5/hour")
+def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db):
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    invitation = db.scalar(select(MemberInvitation).where(MemberInvitation.token_hash == token_hash))
+    now = datetime.now(timezone.utc)
+    if invitation is None or invitation.accepted_at is not None:
+        raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+    expiry = invitation.expires_at
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    if expiry <= now:
+        raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+    business = db.get(Business, invitation.business_id)
+    if business is None or business.archived_at is not None:
+        raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+    invited_user = db.scalar(select(User).where(User.email == invitation.email))
     if invited_user is None:
-        raise HTTPException(status_code=404, detail="This person must create an account before the owner can add them.")
-    if invited_user.id == user.id:
-        raise HTTPException(status_code=409, detail="You are already the business owner.")
-    existing = db.scalar(select(BusinessMembership).where(
-        BusinessMembership.business_id == business_id, BusinessMembership.user_id == invited_user.id
-    ))
-    if existing:
-        raise HTTPException(status_code=409, detail="This user already has a membership in the business.")
-    membership = BusinessMembership(business_id=business_id, user_id=invited_user.id, role=payload.role, status="active")
+        invited_user = User(
+            email=invitation.email, full_name=payload.full_name,
+            mobile=payload.mobile, password_hash=hash_password(payload.password),
+        )
+        db.add(invited_user)
+        db.flush()
+    elif invited_user.status != "active":
+        raise HTTPException(status_code=403, detail="This account is disabled.")
+    if db.scalar(select(BusinessMembership.id).where(
+        BusinessMembership.business_id == invitation.business_id,
+        BusinessMembership.user_id == invited_user.id,
+    )):
+        raise HTTPException(status_code=409, detail="This user already belongs to the business.")
+    membership = BusinessMembership(
+        business_id=invitation.business_id, user_id=invited_user.id,
+        role=invitation.role, status="active",
+    )
     db.add(membership)
     db.flush()
-    db.add_all([UserBranchAccess(business_id=business_id, membership_id=membership.id, branch_id=b.id) for b in branches])
-    audit(db, business_id, user.id, "member.added", "membership", membership.id, metadata={"role": payload.role})
+    valid_branches = db.scalars(select(Branch).where(
+        Branch.business_id == invitation.business_id,
+        Branch.id.in_([uuid.UUID(value) for value in invitation.branch_ids]),
+        Branch.status == "active",
+    )).all()
+    if len(valid_branches) != len(invitation.branch_ids):
+        raise HTTPException(status_code=409, detail="One or more invited branches are no longer available.")
+    db.add_all([
+        UserBranchAccess(business_id=invitation.business_id, membership_id=membership.id, branch_id=branch.id)
+        for branch in valid_branches
+    ])
+    invitation.accepted_at = now
+    audit(db, invitation.business_id, invited_user.id, "member.invitation_accepted", "membership", membership.id)
     commit_or_conflict(db)
-    return {"membership_id": str(membership.id), "user_email": invited_user.email, "role": membership.role, "branch_ids": [str(b.id) for b in branches]}
+    access_token, expires_at = create_access_token(invited_user.id, invited_user.token_version)
+    return {
+        "access_token": access_token, "token_type": "bearer", "expires_at": expires_at,
+        "user": {"id": str(invited_user.id), "email": invited_user.email, "full_name": invited_user.full_name},
+        "business": {"id": str(business.id), "name": business.name},
+        "role": membership.role, "branch_ids": [str(branch.id) for branch in valid_branches],
+    }
 
 
 @app.patch("/api/v1/businesses/{business_id}/members/{membership_id}/status", tags=["members"])
@@ -321,6 +393,8 @@ def list_products(
 ):
     membership = membership_or_404(db, user, business_id)
     require_permission(membership, "products:read")
+    if include_inactive and membership.role != "owner":
+        raise HTTPException(status_code=403, detail="Only the owner can view inactive catalogue items.")
     query = select(Product).where(Product.business_id == business_id)
     if not include_inactive:
         query = query.where(Product.active.is_(True))
@@ -365,8 +439,7 @@ def upsert_inventory(business_id: uuid.UUID, payload: InventoryUpsert, db: Db, u
     require_permission(membership, "inventory:write")
     ensure_branch_access(db, membership, payload.branch_id)
     product = db.scalar(select(Product).where(
-        Product.id == payload.product_id if hasattr(payload, "product_id") else Product.id == uuid.UUID(int=0),
-        Product.business_id == business_id,
+        Product.id == payload.product_id, Product.business_id == business_id, Product.active.is_(True)
     ))
     if product is None:
         raise HTTPException(status_code=422, detail="Product not found in this business.")
