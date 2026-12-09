@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>RetailOS — Business overview</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Commerce workspace</small></div></div>
+    <div class="workspace"><small>WORKSPACE</small><strong>Sample Retail Co.</strong><span>Chennai · 2 branches</span></div>
+    <nav>
+      <a class="active" href="#overview">▦ <span>Overview</span></a>
+      <a href="#sales">◫ <span>Sales & POS</span></a>
+      <a href="#products">□ <span>Products</span></a>
+      <a href="#inventory">▤ <span>Inventory</span></a>
+      <a href="#customers">♡ <span>Customers</span></a>
+      <a href="#reports">▥ <span>Reports</span></a>
+      <a href="#settings">⚙ <span>Settings</span></a>
+    </nav>
+    <div class="sidebar-bottom"><div class="avatar">SA</div><div><strong>Store Admin</strong><small>Business owner</small></div><span class="dots">•••</span></div>
+  </aside>
+
+  <main id="overview">
+    <header class="topbar"><div class="crumb">Workspace <span>/</span> Overview</div><div class="top-actions"><span class="live-dot">● Demo workspace</span><button class="icon-btn" aria-label="Notifications">♧</button><div class="avatar">SA</div></div></header>
+    <section class="page-heading">
+      <div><p class="eyebrow">WEDNESDAY, DECEMBER 9, 2026</p><h1>Good evening <span>👋</span></h1><p class="muted">Here’s what’s happening across your business today.</p></div>
+      <div class="heading-actions"><select id="branchFilter" aria-label="Branch filter"><option value="all">All branches</option><option value="main">Main Store</option><option value="anna">Anna Nagar</option></select><button class="primary" id="newSale">＋ New sale</button></div>
+    </section>
+
+    <section class="notice"><span class="notice-icon">i</span><div><strong>Preview dashboard</strong><p>Numbers below are sample figures for the interface preview, not live business data.</p></div><span class="notice-tag">SAMPLE DATA</span></section>
+
+    <section class="metrics">
+      <article class="metric"><div class="metric-top"><span>Total sales</span><span class="metric-icon violet">₹</span></div><strong id="salesValue">₹4,28,650</strong><small class="positive">↗ 12.8% <span>vs previous period</span></small><div class="spark"><i style="height:38%"></i><i style="height:54%"></i><i style="height:46%"></i><i style="height:70%"></i><i style="height:58%"></i><i style="height:82%"></i><i style="height:100%"></i></div></article>
+      <article class="metric"><div class="metric-top"><span>Orders</span><span class="metric-icon blue">▣</span></div><strong>836</strong><small class="positive">↗ 8.2% <span>vs previous period</span></small><div class="spark blue-spark"><i style="height:38%"></i><i style="height:50%"></i><i style="height:43%"></i><i style="height:64%"></i><i style="height:57%"></i><i style="height:83%"></i><i style="height:100%"></i></div></article>
+      <article class="metric"><div class="metric-top"><span>Average order value</span><span class="metric-icon amber">↗</span></div><strong>₹480</strong><small class="positive">↗ 3.4% <span>vs previous period</span></small><div class="spark amber-spark"><i style="height:45%"></i><i style="height:40%"></i><i style="height:62%"></i><i style="height:51%"></i><i style="height:74%"></i><i style="height:67%"></i><i style="height:100%"></i></div></article>
+      <article class="metric"><div class="metric-top"><span>Low stock items</span><span class="metric-icon red">!</span></div><strong>12</strong><small class="warning">Needs attention <span>across branches</span></small><div class="stock-line"><span style="width:72%"></span></div><small class="subtle">12 of 42 tracked products</small></article>
+    </section>
+
+    <section class="content-grid">
+      <article class="panel chart-panel" id="reports">
+        <div class="panel-head"><div><h2>Sales overview</h2><p class="muted">Revenue performance over time</p></div><select id="periodFilter" aria-label="Sales period"><option value="month">This month</option><option value="last">Last month</option><option value="year">This year</option></select></div>
+        <div class="chart-total"><strong>₹4,28,650</strong><span class="positive">↗ 12.8%</span></div>
+        <div class="chart" role="img" aria-label="Illustrative sales trend chart"><div class="y-labels"><span>₹5L</span><span>₹3L</span><span>₹1L</span><span>₹0</span></div><div class="chart-area"><div class="gridlines"><i></i><i></i><i></i><i></i></div><svg viewBox="0 0 700 210" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#7567f8" stop-opacity=".25"/><stop offset="1" stop-color="#7567f8" stop-opacity="0"/></linearGradient></defs><path d="M0 165 C45 150 55 160 95 130 S155 145 190 112 S250 125 285 95 S340 117 380 82 S440 110 480 60 S535 82 575 50 S640 58 700 16 L700 210 L0 210Z" fill="url(#fill)"/><path d="M0 165 C45 150 55 160 95 130 S155 145 190 112 S250 125 285 95 S340 117 380 82 S440 110 480 60 S535 82 575 50 S640 58 700 16" fill="none" stroke="#7567f8" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><div class="x-labels"><span>1 Dec</span><span>5 Dec</span><span>10 Dec</span><span>15 Dec</span><span>20 Dec</span><span>25 Dec</span><span>Today</span></div></div></div>
+      </article>
+      <article class="panel branch-panel"><div class="panel-head"><div><h2>Branch performance</h2><p class="muted">Sales by location</p></div><a href="#branches">View all</a></div><div class="branch-row"><div class="branch-symbol">⌂</div><div class="branch-info"><strong>Main Store</strong><small>Chennai</small><div class="progress"><i style="width:78%"></i></div></div><div class="branch-amount"><strong>₹2,86,400</strong><small>67% of sales</small></div></div><div class="branch-row"><div class="branch-symbol teal">⌂</div><div class="branch-info"><strong>Anna Nagar</strong><small>Chennai</small><div class="progress teal-progress"><i style="width:42%"></i></div></div><div class="branch-amount"><strong>₹1,42,250</strong><small>33% of sales</small></div></div><div class="branch-foot"><span class="positive">↗ 9.6%</span> combined branch growth</div></article>
+    </section>
+
+    <section class="panel table-panel" id="products"><div class="panel-head"><div><h2>Top selling products</h2><p class="muted">Products with the most units sold</p></div><a href="#products">View catalogue →</a></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>SKU</th><th>UNITS SOLD</th><th>REVENUE</th><th>STOCK STATUS</th></tr></thead><tbody><tr><td><span class="product-avatar lavender">T</span><strong>Cotton T-Shirt</strong></td><td>TSH-001</td><td>248</td><td>₹1,23,752</td><td><span class="status good">In stock</span></td></tr><tr><td><span class="product-avatar peach">B</span><strong>Everyday Backpack</strong></td><td>BAG-014</td><td>126</td><td>₹1,13,274</td><td><span class="status good">In stock</span></td></tr><tr><td><span class="product-avatar mint">W</span><strong>Steel Water Bottle</strong></td><td>BOT-008</td><td>94</td><td>₹32,806</td><td><span class="status low">Low stock</span></td></tr></tbody></table></div></section>
+    <footer>RetailOS preview <span>•</span> Built for growing independent retailers</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
