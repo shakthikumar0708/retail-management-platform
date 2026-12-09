@@ -20,16 +20,15 @@ class Settings:
     rate_limit_storage_uri: str = os.getenv("RATE_LIMIT_STORAGE_URI", "memory://")
 
     def validate(self) -> None:
-        if len(self.jwt_secret_key.encode("utf-8")) < 32:
-            raise RuntimeError("JWT_SECRET_KEY must contain at least 32 bytes. Generate a fresh random secret.")
-        lowered = self.jwt_secret_key.lower()
-        if any(marker in lowered for marker in ("change-me", "replace-me", "example", "placeholder")):
-            raise RuntimeError("JWT_SECRET_KEY is still a placeholder. Generate a fresh random secret.")
+        if len(self.jwt_secret_key) < 64 or any(char not in "0123456789abcdefABCDEF" for char in self.jwt_secret_key):
+            raise RuntimeError("JWT_SECRET_KEY must be at least 64 hexadecimal characters from a cryptographically secure random generator.")
         if not 1 <= self.access_token_ttl_minutes <= 60:
             raise RuntimeError("ACCESS_TOKEN_TTL_MINUTES must be between 1 and 60.")
         if self.app_env == "production":
             if self.database_url.startswith("sqlite"):
                 raise RuntimeError("SQLite is not permitted in production. Configure PostgreSQL.")
+            if not any(marker in self.database_url.lower() for marker in ("sslmode=require", "sslmode=verify-ca", "sslmode=verify-full")):
+                raise RuntimeError("Production PostgreSQL DATABASE_URL must enable TLS with sslmode=require or stronger.")
             if not self.cors_origins or "*" in self.cors_origins:
                 raise RuntimeError("Production CORS must list explicit trusted HTTPS origins.")
             if any(not origin.startswith("https://") for origin in self.cors_origins):
