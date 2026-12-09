@@ -1,0 +1,96 @@
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+class BusinessCreate(StrictModel):
+    business_name: str = Field(min_length=2, max_length=120)
+    first_branch_name: str = Field(default="Main Store", min_length=2, max_length=120)
+
+
+class RegisterRequest(StrictModel):
+    business_name: str = Field(min_length=2, max_length=120)
+    owner_full_name: str = Field(min_length=2, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=12, max_length=128)
+    mobile: str | None = Field(default=None, min_length=7, max_length=20)
+    first_branch_name: str = Field(default="Main Store", min_length=2, max_length=120)
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value): return str(value).strip().lower()
+    @field_validator("password")
+    @classmethod
+    def reject_common_passwords(cls, value: str) -> str:
+        if value.lower() in {"password1234", "qwerty123456", "123456789012"}:
+            raise ValueError("Choose a less predictable password.")
+        return value
+
+class LoginRequest(StrictModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value): return str(value).strip().lower()
+
+class BranchCreate(StrictModel):
+    name: str = Field(min_length=2, max_length=120)
+    code: str = Field(min_length=2, max_length=20, pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+    @field_validator("code")
+    @classmethod
+    def normalize_code(cls, value: str) -> str: return value.upper()
+
+class MemberInviteCreate(StrictModel):
+    email: EmailStr
+    role: Literal["manager", "cashier"]
+    branch_ids: list[UUID] = Field(min_length=1, max_length=100)
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value): return str(value).strip().lower()
+
+
+class AcceptInvitationRequest(StrictModel):
+    token: str = Field(min_length=32, max_length=256)
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=12, max_length=128)
+    mobile: str | None = Field(default=None, min_length=7, max_length=20)
+
+class MemberStatusUpdate(StrictModel):
+    active: bool
+
+class MemberBranchesUpdate(StrictModel):
+    branch_ids: list[UUID] = Field(min_length=1, max_length=100)
+
+class ProductCreate(StrictModel):
+    sku: str = Field(min_length=1, max_length=64)
+    barcode: str | None = Field(default=None, max_length=128)
+    name: str = Field(min_length=1, max_length=160)
+    category: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=2000)
+    unit_price: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    tax_rate: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=6, decimal_places=3)
+    @field_validator("sku")
+    @classmethod
+    def normalize_sku(cls, value: str) -> str: return value.upper()
+
+class ProductUpdate(StrictModel):
+    sku: str | None = Field(default=None, min_length=1, max_length=64)
+    barcode: str | None = Field(default=None, max_length=128)
+    name: str | None = Field(default=None, min_length=1, max_length=160)
+    category: str | None = Field(default=None, max_length=100)
+    description: str | None = Field(default=None, max_length=2000)
+    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=6, decimal_places=3)
+    active: bool | None = None
+    @field_validator("sku")
+    @classmethod
+    def normalize_sku(cls, value: str | None) -> str | None: return value.upper() if value is not None else None
+
+class InventoryUpsert(StrictModel):
+    branch_id: UUID
+    product_id: UUID
+    quantity: Decimal = Field(ge=0, max_digits=14, decimal_places=3)
+    reorder_level: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=3)
