@@ -1,5 +1,9 @@
 import os
 from dataclasses import dataclass
+from dotenv import load_dotenv
+
+# Load repository-root .env for local runs; production secrets should be injected by the host.
+load_dotenv()
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,8 @@ class Settings:
                 raise RuntimeError("Production TRUSTED_HOSTS must list explicit hostnames.")
             if not self.rate_limit_storage_uri.startswith("rediss://"):
                 raise RuntimeError("Production rate limiting must use Redis over TLS (rediss://).")
+            if not self.trust_proxy_headers:
+                raise RuntimeError("Enable TRUST_PROXY_HEADERS only when the API is reachable exclusively through a trusted reverse proxy.")
 
 
 settings = Settings()
