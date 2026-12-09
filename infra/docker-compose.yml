@@ -12,7 +12,8 @@ services:
       ACCESS_TOKEN_TTL_MINUTES: ${ACCESS_TOKEN_TTL_MINUTES:-20}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       TRUSTED_HOSTS: ${TRUSTED_HOSTS:-localhost,127.0.0.1}
-      RATE_LIMIT_STORAGE_URI: ${RATE_LIMIT_STORAGE_URI:-memory://}
+      RATE_LIMIT_STORAGE_URI: ${RATE_LIMIT_STORAGE_URI:-redis://redis:6379/0}
+      TRUST_PROXY_HEADERS: ${TRUST_PROXY_HEADERS:-true}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
