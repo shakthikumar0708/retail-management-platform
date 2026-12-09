@@ -55,6 +55,12 @@ def validate_runtime_configuration() -> None:
     settings.validate()
 
 
+@app.exception_handler(IntegrityError)
+async def handle_integrity_error(request: Request, exc: IntegrityError):
+    # Never return database constraint names or SQL details to public clients.
+    return JSONResponse(status_code=409, content={"detail": "The requested record conflicts with existing data."})
+
+
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
@@ -204,7 +210,6 @@ def get_business(business_id: uuid.UUID, db: Db, user: CurrentUser):
     business = db.get(Business, business_id)
     if business is None or business.archived_at is not None:
         raise HTTPException(status_code=404, detail="Business not found.")
-    branch_count = db.scalar(select(Branch.id).where(Branch.business_id == business_id, Branch.status == "active").limit(2))
     second_branch = db.scalar(select(Branch.id).where(Branch.business_id == business_id, Branch.status == "active").offset(1).limit(1))
     mode = "multi_branch" if second_branch else "single_store"
     if business.operating_mode != mode:
@@ -457,6 +462,7 @@ def upsert_inventory(business_id: uuid.UUID, payload: InventoryUpsert, db: Db, u
     else:
         row.quantity = payload.quantity
         row.reorder_level = payload.reorder_level
+    db.flush()
     audit(db, business_id, user.id, "inventory.set", "branch_inventory", row.id, payload.branch_id)
     commit_or_conflict(db)
     return {"branch_id": str(payload.branch_id), "product_id": str(product.id), "quantity": str(row.quantity), "reorder_level": str(row.reorder_level)}
