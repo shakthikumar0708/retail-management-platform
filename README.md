@@ -31,12 +31,12 @@ Requirements: Docker Desktop / Docker Engine and Docker Compose.
 4. Start the stack:
 
    ~~~bash
-   docker compose -f infra/docker-compose.yml up --build
+   docker compose --env-file .env -f infra/docker-compose.yml up --build
    ~~~
 
 Open the app at http://localhost:8080. The API is at http://localhost:8000 and development API docs at http://localhost:8000/docs. The API container runs alembic upgrade head before starting.
 
-The local Compose ports are bound to loopback; PostgreSQL and Redis are not exposed on the host.
+The local Compose ports are bound to loopback; PostgreSQL and Redis are not exposed on the host. Keep the API behind the included trusted Nginx proxy so the X-Real-IP rate-limit key is supplied by that proxy, not a client.
 
 ## Run the backend without Docker
 
