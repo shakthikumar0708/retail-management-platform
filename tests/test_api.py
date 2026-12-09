@@ -1,6 +1,7 @@
 import os
 import sys
 from pathlib import Path
+from itertools import count
 
 # The workflow runs pytest from backend while this test file lives one directory above.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -19,11 +20,17 @@ from app.db import Base, engine
 from app.main import app
 
 
+TEST_CLIENT_IPS = count(10)
+
+
 @pytest.fixture()
 def client():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
-    with TestClient(app) as test_client:
+    # Keep each test's simulated IP distinct so the production IP throttle
+    # remains enabled while tests do not consume one another's registration quota.
+    test_ip = f"127.0.0.{next(TEST_CLIENT_IPS)}"
+    with TestClient(app, client=("testclient", test_ip)) as test_client:
         yield test_client
     Base.metadata.drop_all(bind=engine)
 
