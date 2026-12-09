@@ -321,6 +321,9 @@ def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db
         db.flush()
     elif invited_user.status != "active":
         raise HTTPException(status_code=403, detail="This account is disabled.")
+    elif not verify_password(payload.password, invited_user.password_hash):
+        # A valid invitation token alone must not allow takeover of an existing user account.
+        raise HTTPException(status_code=401, detail="Existing account password is incorrect.")
     if db.scalar(select(BusinessMembership.id).where(
         BusinessMembership.business_id == invitation.business_id,
         BusinessMembership.user_id == invited_user.id,
