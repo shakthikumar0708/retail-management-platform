@@ -1,94 +1,421 @@
-from datetime import date
-from fastapi import FastAPI, Query
-from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker
+import uuid
+from decimal import Decimal
+from typing import Annotated
 
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from sqlalchemy import select, or_
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
+
+from .db import get_db
+from .dependencies import (
+    ensure_branch_access, get_current_user, get_membership, require_permission, scoped_branch_ids,
+)
+from .models import AuditLog, Branch, BranchInventory, Business, BusinessMembership, Product, User, UserBranchAccess
+from .schemas import (
+    BranchCreate, InventoryUpsert, LoginRequest, MemberBranchesUpdate, MemberCreate,
+    MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest,
+)
+from .security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from .settings import settings
 
-connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
-engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
-SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
+limiter = Limiter(key_func=get_remote_address, storage_uri=settings.rate_limit_storage_uri)
 app = FastAPI(
     title=settings.app_name,
-    version="0.1.0",
-    description="Starter API for a multi-tenant retail management platform.",
+    version="0.2.0",
+    description="Tenant-scoped API for retail businesses, branches, team access and products.",
+    docs_url=None if settings.app_env == "production" else "/docs",
+    redoc_url=None if settings.app_env == "production" else "/redoc",
+    openapi_url=None if settings.app_env == "production" else "/openapi.json",
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-origins = [item.strip() for item in settings.cors_origins.split(",") if item.strip()]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.trusted_hosts))
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins or ["http://localhost:8080"],
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["*"],
+    allow_origins=list(settings.cors_origins),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
 )
 
-SAMPLE_PRODUCTS = [
-    {"id": "prd-001", "name": "Cotton T-Shirt", "sku": "TSH-001", "category": "Apparel", "price": 499.0, "stock": 42},
-    {"id": "prd-002", "name": "Everyday Backpack", "sku": "BAG-014", "category": "Accessories", "price": 899.0, "stock": 18},
-    {"id": "prd-003", "name": "Steel Water Bottle", "sku": "BOT-008", "category": "Lifestyle", "price": 349.0, "stock": 7},
-]
-SAMPLE_BRANCHES = [
-    {"id": "br-001", "name": "Main Store", "city": "Chennai", "status": "active"},
-    {"id": "br-002", "name": "Anna Nagar", "city": "Chennai", "status": "active"},
-]
+
+@app.on_event("startup")
+def validate_runtime_configuration() -> None:
+    settings.validate()
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Cache-Control"] = "no-store"
+    if settings.app_env == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    return response
+
+
+Db = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def audit(db: Session, business_id: uuid.UUID, actor_id: uuid.UUID | None, action: str, entity_type: str, entity_id: uuid.UUID | None = None, branch_id: uuid.UUID | None = None, metadata: dict | None = None) -> None:
+    db.add(AuditLog(
+        business_id=business_id, actor_user_id=actor_id, branch_id=branch_id,
+        action=action, entity_type=entity_type, entity_id=entity_id, metadata_json=metadata or {},
+    ))
+
+
+def commit_or_conflict(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The requested record conflicts with existing data.")
+
+
+def membership_or_404(db: Session, user: User, business_id: uuid.UUID) -> BusinessMembership:
+    return get_membership(db, user, business_id)
+
+
+def product_json(product: Product) -> dict:
+    return {
+        "id": str(product.id), "business_id": str(product.business_id), "sku": product.sku,
+        "barcode": product.barcode, "name": product.name, "category": product.category,
+        "description": product.description, "unit_price": str(product.unit_price),
+        "tax_rate": str(product.tax_rate), "active": product.active,
+        "created_at": product.created_at.isoformat() if product.created_at else None,
+        "updated_at": product.updated_at.isoformat() if product.updated_at else None,
+    }
+
 
 @app.get("/health", tags=["system"])
 def health():
     return {"status": "ok", "service": settings.app_name, "environment": settings.app_env}
 
+
+@app.post("/api/v1/auth/register", status_code=201, tags=["authentication"])
+@limiter.limit("3/hour")
+def register(request: Request, payload: RegisterRequest, db: Db):
+    email = payload.email.lower()
+    if db.scalar(select(User.id).where(User.email == email)):
+        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    user = User(
+        email=email, full_name=payload.owner_full_name, mobile=payload.mobile,
+        password_hash=hash_password(payload.password),
+    )
+    business = Business(name=payload.business_name, operating_mode="single_store")
+    db.add_all([user, business])
+    db.flush()
+    branch = Branch(
+        business_id=business.id, code="MAIN", name=payload.first_branch_name,
+        status="active", address={},
+    )
+    membership = BusinessMembership(business_id=business.id, user_id=user.id, role="owner", status="active")
+    db.add_all([branch, membership])
+    db.flush()
+    audit(db, business.id, user.id, "business.registered", "business", business.id)
+    commit_or_conflict(db)
+    token, expires_at = create_access_token(user.id, user.token_version)
+    return {
+        "access_token": token, "token_type": "bearer", "expires_at": expires_at,
+        "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
+        "business": {"id": str(business.id), "name": business.name, "operating_mode": business.operating_mode},
+        "first_branch": {"id": str(branch.id), "name": branch.name, "code": branch.code},
+    }
+
+
+@app.post("/api/v1/auth/login", tags=["authentication"])
+@limiter.limit("5/minute")
+def login(request: Request, payload: LoginRequest, db: Db):
+    user = db.scalar(select(User).where(User.email == payload.email.lower()))
+    stored_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
+    password_ok = verify_password(payload.password, stored_hash)
+    if user is None or not password_ok or user.status != "active":
+        raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    token, expires_at = create_access_token(user.id, user.token_version)
+    return {
+        "access_token": token, "token_type": "bearer", "expires_at": expires_at,
+        "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
+    }
+
+
+@app.post("/api/v1/auth/logout", tags=["authentication"])
+def logout(db: Db, user: CurrentUser):
+    user.token_version += 1
+    db.commit()
+    return {"message": "Signed out. Existing access tokens have been revoked."}
+
+
+@app.get("/api/v1/auth/me", tags=["authentication"])
+def me(db: Db, user: CurrentUser):
+    rows = db.execute(
+        select(BusinessMembership, Business).join(Business, Business.id == BusinessMembership.business_id)
+        .where(BusinessMembership.user_id == user.id, BusinessMembership.status == "active", Business.archived_at.is_(None))
+    ).all()
+    businesses = []
+    for membership, business in rows:
+        branches = db.scalars(select(Branch).where(
+            Branch.business_id == business.id, Branch.status != "archived"
+        ).order_by(Branch.name)).all()
+        accessible = scoped_branch_ids(db, membership)
+        if accessible is not None:
+            branches = [b for b in branches if b.id in accessible]
+        businesses.append({
+            "id": str(business.id), "name": business.name, "role": membership.role,
+            "operating_mode": business.operating_mode,
+            "branches": [{"id": str(b.id), "name": b.name, "code": b.code, "status": b.status} for b in branches],
+        })
+    return {"user": {"id": str(user.id), "email": user.email, "full_name": user.full_name}, "businesses": businesses}
+
+
+@app.post("/api/v1/businesses", status_code=201, tags=["businesses"])
+def create_business(payload: RegisterRequest, db: Db, user: CurrentUser):
+    # Additional businesses are created by the authenticated account; password and owner
+    # fields are intentionally ignored so the logged-in identity remains the only owner.
+    business = Business(name=payload.business_name, operating_mode="single_store")
+    db.add(business)
+    db.flush()
+    branch = Branch(business_id=business.id, code=f"BR-{uuid.uuid4().hex[:6].upper()}", name=payload.first_branch_name)
+    membership = BusinessMembership(business_id=business.id, user_id=user.id, role="owner", status="active")
+    db.add_all([branch, membership])
+    db.flush()
+    audit(db, business.id, user.id, "business.created", "business", business.id)
+    commit_or_conflict(db)
+    return {"id": str(business.id), "name": business.name, "operating_mode": business.operating_mode, "first_branch": {"id": str(branch.id), "name": branch.name}}
+
+
+@app.get("/api/v1/businesses/{business_id}", tags=["businesses"])
+def get_business(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "business:read")
+    business = db.get(Business, business_id)
+    if business is None or business.archived_at is not None:
+        raise HTTPException(status_code=404, detail="Business not found.")
+    branch_count = db.scalar(select(Branch.id).where(Branch.business_id == business_id, Branch.status == "active").limit(2))
+    second_branch = db.scalar(select(Branch.id).where(Branch.business_id == business_id, Branch.status == "active").offset(1).limit(1))
+    mode = "multi_branch" if second_branch else "single_store"
+    if business.operating_mode != mode:
+        business.operating_mode = mode
+        db.commit()
+    return {"id": str(business.id), "name": business.name, "operating_mode": mode, "currency": business.currency, "timezone": business.timezone}
+
+
+@app.get("/api/v1/businesses/{business_id}/branches", tags=["branches"])
+def list_branches(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "branches:read")
+    query = select(Branch).where(Branch.business_id == business_id, Branch.status != "archived").order_by(Branch.name)
+    allowed = scoped_branch_ids(db, membership)
+    if allowed is not None:
+        query = query.where(Branch.id.in_(allowed))
+    branches = db.scalars(query).all()
+    return {"items": [{"id": str(b.id), "name": b.name, "code": b.code, "status": b.status} for b in branches]}
+
+
+@app.post("/api/v1/businesses/{business_id}/branches", status_code=201, tags=["branches"])
+def create_branch(business_id: uuid.UUID, payload: BranchCreate, db: Db, user: CurrentUser):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "branches:write")
+    business = db.get(Business, business_id)
+    if business is None or business.archived_at is not None:
+        raise HTTPException(status_code=404, detail="Business not found.")
+    branch = Branch(business_id=business_id, name=payload.name, code=payload.code, status="active")
+    db.add(branch)
+    db.flush()
+    active_count = len(db.scalars(select(Branch.id).where(Branch.business_id == business_id, Branch.status == "active")).all())
+    business.operating_mode = "multi_branch" if active_count > 1 else "single_store"
+    audit(db, business_id, user.id, "branch.created", "branch", branch.id, branch.id)
+    commit_or_conflict(db)
+    return {"id": str(branch.id), "name": branch.name, "code": branch.code, "operating_mode": business.operating_mode}
+
+
+@app.post("/api/v1/businesses/{business_id}/members", status_code=201, tags=["members"])
+def add_member(business_id: uuid.UUID, payload: MemberCreate, db: Db, user: CurrentUser):
+    owner = membership_or_404(db, user, business_id)
+    require_permission(owner, "members:write")
+    if len(set(payload.branch_ids)) != len(payload.branch_ids):
+        raise HTTPException(status_code=422, detail="Duplicate branch IDs are not allowed.")
+    branches = db.scalars(select(Branch).where(
+        Branch.business_id == business_id, Branch.id.in_(payload.branch_ids), Branch.status == "active"
+    )).all()
+    if len(branches) != len(payload.branch_ids):
+        raise HTTPException(status_code=422, detail="One or more branches are invalid for this business.")
+    invited_user = db.scalar(select(User).where(User.email == payload.email.lower()))
+    if invited_user is None:
+        raise HTTPException(status_code=404, detail="This person must create an account before the owner can add them.")
+    if invited_user.id == user.id:
+        raise HTTPException(status_code=409, detail="You are already the business owner.")
+    existing = db.scalar(select(BusinessMembership).where(
+        BusinessMembership.business_id == business_id, BusinessMembership.user_id == invited_user.id
+    ))
+    if existing:
+        raise HTTPException(status_code=409, detail="This user already has a membership in the business.")
+    membership = BusinessMembership(business_id=business_id, user_id=invited_user.id, role=payload.role, status="active")
+    db.add(membership)
+    db.flush()
+    db.add_all([UserBranchAccess(business_id=business_id, membership_id=membership.id, branch_id=b.id) for b in branches])
+    audit(db, business_id, user.id, "member.added", "membership", membership.id, metadata={"role": payload.role})
+    commit_or_conflict(db)
+    return {"membership_id": str(membership.id), "user_email": invited_user.email, "role": membership.role, "branch_ids": [str(b.id) for b in branches]}
+
+
+@app.patch("/api/v1/businesses/{business_id}/members/{membership_id}/status", tags=["members"])
+def update_member_status(business_id: uuid.UUID, membership_id: uuid.UUID, payload: MemberStatusUpdate, db: Db, user: CurrentUser):
+    owner = membership_or_404(db, user, business_id)
+    require_permission(owner, "members:write")
+    member = db.scalar(select(BusinessMembership).where(
+        BusinessMembership.business_id == business_id, BusinessMembership.id == membership_id
+    ))
+    if member is None:
+        raise HTTPException(status_code=404, detail="Member not found.")
+    if member.role == "owner":
+        raise HTTPException(status_code=403, detail="Owner access cannot be changed through this endpoint.")
+    member.status = "active" if payload.active else "revoked"
+    audit(db, business_id, user.id, "member.status_changed", "membership", member.id, metadata={"status": member.status})
+    commit_or_conflict(db)
+    return {"membership_id": str(member.id), "status": member.status}
+
+
+@app.put("/api/v1/businesses/{business_id}/members/{membership_id}/branches", tags=["members"])
+def update_member_branches(business_id: uuid.UUID, membership_id: uuid.UUID, payload: MemberBranchesUpdate, db: Db, user: CurrentUser):
+    owner = membership_or_404(db, user, business_id)
+    require_permission(owner, "members:write")
+    if len(set(payload.branch_ids)) != len(payload.branch_ids):
+        raise HTTPException(status_code=422, detail="Duplicate branch IDs are not allowed.")
+    member = db.scalar(select(BusinessMembership).where(
+        BusinessMembership.business_id == business_id, BusinessMembership.id == membership_id
+    ))
+    if member is None or member.role == "owner":
+        raise HTTPException(status_code=404, detail="Member not found.")
+    branches = db.scalars(select(Branch).where(
+        Branch.business_id == business_id, Branch.id.in_(payload.branch_ids), Branch.status == "active"
+    )).all()
+    if len(branches) != len(payload.branch_ids):
+        raise HTTPException(status_code=422, detail="One or more branches are invalid for this business.")
+    db.query(UserBranchAccess).filter_by(business_id=business_id, membership_id=membership_id).delete()
+    db.add_all([UserBranchAccess(business_id=business_id, membership_id=membership_id, branch_id=b.id) for b in branches])
+    audit(db, business_id, user.id, "member.branches_changed", "membership", member.id, metadata={"branch_count": len(branches)})
+    commit_or_conflict(db)
+    return {"membership_id": str(member.id), "branch_ids": [str(b.id) for b in branches]}
+
+
+@app.get("/api/v1/businesses/{business_id}/products", tags=["products"])
+def list_products(
+    business_id: uuid.UUID, db: Db, user: CurrentUser,
+    search: str | None = Query(default=None, max_length=100),
+    include_inactive: bool = False,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=100000),
+):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "products:read")
+    query = select(Product).where(Product.business_id == business_id)
+    if not include_inactive:
+        query = query.where(Product.active.is_(True))
+    if search:
+        term = f"%{search.strip()}%"
+        query = query.where(or_(Product.name.ilike(term), Product.sku.ilike(term), Product.barcode.ilike(term)))
+    query = query.order_by(Product.name).limit(limit).offset(offset)
+    products = db.scalars(query).all()
+    return {"items": [product_json(p) for p in products], "limit": limit, "offset": offset}
+
+
+@app.post("/api/v1/businesses/{business_id}/products", status_code=201, tags=["products"])
+def create_product(business_id: uuid.UUID, payload: ProductCreate, db: Db, user: CurrentUser):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "products:write")
+    product = Product(business_id=business_id, **payload.model_dump())
+    db.add(product)
+    db.flush()
+    audit(db, business_id, user.id, "product.created", "product", product.id)
+    commit_or_conflict(db)
+    return product_json(product)
+
+
+@app.patch("/api/v1/businesses/{business_id}/products/{product_id}", tags=["products"])
+def update_product(business_id: uuid.UUID, product_id: uuid.UUID, payload: ProductUpdate, db: Db, user: CurrentUser):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "products:write")
+    product = db.scalar(select(Product).where(Product.id == product_id, Product.business_id == business_id))
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found.")
+    changes = payload.model_dump(exclude_unset=True)
+    for key, value in changes.items():
+        setattr(product, key, value)
+    audit(db, business_id, user.id, "product.updated", "product", product.id, metadata={"fields": sorted(changes)})
+    commit_or_conflict(db)
+    return product_json(product)
+
+
+@app.put("/api/v1/businesses/{business_id}/inventory", tags=["inventory"])
+def upsert_inventory(business_id: uuid.UUID, payload: InventoryUpsert, db: Db, user: CurrentUser):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "inventory:write")
+    ensure_branch_access(db, membership, payload.branch_id)
+    product = db.scalar(select(Product).where(
+        Product.id == payload.product_id if hasattr(payload, "product_id") else Product.id == uuid.UUID(int=0),
+        Product.business_id == business_id,
+    ))
+    if product is None:
+        raise HTTPException(status_code=422, detail="Product not found in this business.")
+    row = db.scalar(select(BranchInventory).where(
+        BranchInventory.business_id == business_id, BranchInventory.branch_id == payload.branch_id,
+        BranchInventory.product_id == product.id,
+    ))
+    if row is None:
+        row = BranchInventory(
+            business_id=business_id, branch_id=payload.branch_id, product_id=product.id,
+            quantity=payload.quantity, reorder_level=payload.reorder_level,
+        )
+        db.add(row)
+    else:
+        row.quantity = payload.quantity
+        row.reorder_level = payload.reorder_level
+    audit(db, business_id, user.id, "inventory.set", "branch_inventory", row.id, payload.branch_id)
+    commit_or_conflict(db)
+    return {"branch_id": str(payload.branch_id), "product_id": str(product.id), "quantity": str(row.quantity), "reorder_level": str(row.reorder_level)}
+
+
+@app.get("/api/v1/businesses/{business_id}/inventory", tags=["inventory"])
+def list_inventory(business_id: uuid.UUID, db: Db, user: CurrentUser, branch_id: uuid.UUID | None = None):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "inventory:read")
+    query = select(BranchInventory, Product).join(Product, Product.id == BranchInventory.product_id).where(
+        BranchInventory.business_id == business_id
+    )
+    if branch_id:
+        ensure_branch_access(db, membership, branch_id)
+        query = query.where(BranchInventory.branch_id == branch_id)
+    else:
+        allowed = scoped_branch_ids(db, membership)
+        if allowed is not None:
+            query = query.where(BranchInventory.branch_id.in_(allowed))
+    rows = db.execute(query.order_by(Product.name)).all()
+    return {"items": [{
+        "branch_id": str(inventory.branch_id), "product": product_json(product),
+        "quantity": str(inventory.quantity), "reorder_level": str(inventory.reorder_level),
+    } for inventory, product in rows]}
+
+
+@app.get("/api/v1/businesses/{business_id}/reports/access-check", tags=["reports"])
+def report_access_check(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "reports:read")
+    return {"role": membership.role, "branch_scope": "all" if membership.role == "owner" else [str(x) for x in scoped_branch_ids(db, membership)]}
+
+
 @app.get("/api/v1/dashboard/summary", tags=["dashboard"])
 def dashboard_summary():
-    # Clearly marked sample metrics; replace with tenant-scoped SQL aggregates.
-    return {
-        "data_mode": "sample",
-        "currency": "INR",
-        "period": "This month",
-        "gross_sales": 428650,
-        "net_sales": 401280,
-        "orders": 836,
-        "units_sold": 1248,
-        "average_order_value": 480,
-        "low_stock_items": 12,
-        "sales_change_percent": 12.8,
-    }
-
-@app.get("/api/v1/products", tags=["catalogue"])
-def list_products(search: str | None = None):
-    rows = SAMPLE_PRODUCTS
-    if search:
-        rows = [p for p in rows if search.lower() in p["name"].lower() or search.lower() in p["sku"].lower()]
-    return {"data_mode": "sample", "items": rows, "total": len(rows)}
-
-@app.get("/api/v1/branches", tags=["branches"])
-def list_branches():
-    return {"data_mode": "sample", "items": SAMPLE_BRANCHES, "total": len(SAMPLE_BRANCHES)}
-
-@app.get("/api/v1/reports/sales", tags=["reports"])
-def sales_report(
-    start_date: date | None = Query(default=None),
-    end_date: date | None = Query(default=None),
-    branch_id: str | None = Query(default=None),
-):
-    if start_date and end_date and start_date > end_date:
-        return {"error": "start_date must be on or before end_date"}
-    # Sample response only. Real implementation must enforce the caller's tenant
-    # and branch permissions in the database query, not trust a client-supplied ID.
-    return {
-        "data_mode": "sample",
-        "filters": {"start_date": start_date, "end_date": end_date, "branch_id": branch_id},
-        "totals": {"gross_sales": 428650, "discounts": 14370, "tax": 27100, "returns": 3000, "net_sales": 401280},
-        "comparison": {"previous_period_net_sales": 356900, "change_percent": 12.4},
-        "note": "Illustrative data. Replace with tenant- and permission-scoped transaction queries.",
-    }
-
-@app.get("/api/v1/system/database", tags=["system"])
-def database_status():
-    try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
-        return {"database": "connected"}
-    except Exception:
-        return {"database": "unavailable"}
+    raise HTTPException(status_code=401, detail="Authenticate and select a business before requesting business dashboard data.")
