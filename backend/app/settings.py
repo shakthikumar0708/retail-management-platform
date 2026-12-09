@@ -18,6 +18,7 @@ class Settings:
         item.strip() for item in os.getenv("TRUSTED_HOSTS", "localhost,127.0.0.1,testserver").split(",") if item.strip()
     )
     rate_limit_storage_uri: str = os.getenv("RATE_LIMIT_STORAGE_URI", "memory://")
+    trust_proxy_headers: bool = os.getenv("TRUST_PROXY_HEADERS", "false").lower() in {"true", "1", "yes"}
 
     def validate(self) -> None:
         if len(self.jwt_secret_key) < 64 or any(char not in "0123456789abcdefABCDEF" for char in self.jwt_secret_key):
