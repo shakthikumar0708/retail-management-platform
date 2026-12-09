@@ -1,20 +1,21 @@
-"""\u007bmessage}
+"""
+${message}
 
-Revision ID: \u007bup_revision}
-Revises: \u007bdown_revision | comma,n}
-Create Date: \u007bcreate_date}
+Revision ID: ${up_revision}
+Revises: ${down_revision | comma,n}
+Create Date: ${create_date}
 """
 from alembic import op
 import sqlalchemy as sa
-\u007bimports if imports else ""}
+${imports if imports else ""}
 
-revision = \u007brepr(up_revision)}
-down_revision = \u007brepr(down_revision)}
-branch_labels = \u007brepr(branch_labels)}
-depends_on = \u007brepr(depends_on)}
+revision = ${repr(up_revision)}
+down_revision = ${repr(down_revision)}
+branch_labels = ${repr(branch_labels)}
+depends_on = ${repr(depends_on)}
 
 def upgrade() -> None:
-    \u007bupgrades if upgrades else "pass"}
+    ${upgrades if upgrades else "pass"}
 
 def downgrade() -> None:
-    \u007bdowngrades if downgrades else "pass"}
+    ${downgrades if downgrades else "pass"}
