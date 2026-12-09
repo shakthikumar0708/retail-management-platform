@@ -1,4 +1,9 @@
 import os
+import sys
+from pathlib import Path
+
+# The workflow runs pytest from backend while this test file lives one directory above.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 # Set test-only configuration before importing the application or SQLAlchemy engine.
 os.environ["APP_ENV"] = "test"
