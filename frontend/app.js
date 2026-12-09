@@ -194,13 +194,17 @@ async function authenticate(path, payload) {
 }
 
 $("#show-login").addEventListener("click", () => {
-  $("#show-login").classList.add("active"); $("#show-register").classList.remove("active");
-  $("#login-form").classList.remove("hidden"); $("#register-form").classList.add("hidden");
+  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-login"));
+  $("#login-form").classList.remove("hidden");
+  $("#register-form").classList.add("hidden");
+  $("#invite-accept-form").classList.add("hidden");
   showMessage($("#auth-message"), "");
 });
 $("#show-register").addEventListener("click", () => {
-  $("#show-register").classList.add("active"); $("#show-login").classList.remove("active");
-  $("#register-form").classList.remove("hidden"); $("#login-form").classList.add("hidden");
+  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-register"));
+  $("#register-form").classList.remove("hidden");
+  $("#login-form").classList.add("hidden");
+  $("#invite-accept-form").classList.add("hidden");
   showMessage($("#auth-message"), "");
 });
 
