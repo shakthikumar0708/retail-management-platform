@@ -30,7 +30,7 @@ def client():
     # Keep each test's simulated IP distinct so the production IP throttle
     # remains enabled while tests do not consume one another's registration quota.
     test_ip = f"127.0.0.{next(TEST_CLIENT_IPS)}"
-    with TestClient(app, client=("testclient", test_ip)) as test_client:
+    with TestClient(app, client=(test_ip, 12345)) as test_client:
         yield test_client
     Base.metadata.drop_all(bind=engine)
 
