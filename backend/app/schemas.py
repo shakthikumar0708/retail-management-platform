@@ -7,6 +7,11 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+class BusinessCreate(StrictModel):
+    business_name: str = Field(min_length=2, max_length=120)
+    first_branch_name: str = Field(default="Main Store", min_length=2, max_length=120)
+
+
 class RegisterRequest(StrictModel):
     business_name: str = Field(min_length=2, max_length=120)
     owner_full_name: str = Field(min_length=2, max_length=120)
@@ -38,13 +43,20 @@ class BranchCreate(StrictModel):
     @classmethod
     def normalize_code(cls, value: str) -> str: return value.upper()
 
-class MemberCreate(StrictModel):
+class MemberInviteCreate(StrictModel):
     email: EmailStr
     role: Literal["manager", "cashier"]
     branch_ids: list[UUID] = Field(min_length=1, max_length=100)
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value): return str(value).strip().lower()
+
+
+class AcceptInvitationRequest(StrictModel):
+    token: str = Field(min_length=32, max_length=256)
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=12, max_length=128)
+    mobile: str | None = Field(default=None, min_length=7, max_length=20)
 
 class MemberStatusUpdate(StrictModel):
     active: bool
@@ -79,5 +91,6 @@ class ProductUpdate(StrictModel):
 
 class InventoryUpsert(StrictModel):
     branch_id: UUID
+    product_id: UUID
     quantity: Decimal = Field(ge=0, max_digits=14, decimal_places=3)
     reorder_level: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=3)
