@@ -150,7 +150,15 @@ def list_customers(
     customers = db.scalars(
         query.distinct().order_by(Customer.full_name).limit(limit).offset(offset)
     ).all()
-    return {"items": [customer_json(customer) for customer in customers], "limit": limit, "offset": offset}
+    items = []
+    for customer in customers:
+        item = customer_json(customer)
+        item["card_aliases"] = db.scalars(select(CustomerCardAlias.card_code).where(
+            CustomerCardAlias.business_id == business_id,
+            CustomerCardAlias.customer_id == customer.id,
+        ).order_by(CustomerCardAlias.card_code)).all()
+        items.append(item)
+    return {"items": items, "limit": limit, "offset": offset}
 
 
 @router.get("/card/{card_code}")
