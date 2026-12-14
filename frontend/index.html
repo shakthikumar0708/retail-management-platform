@@ -54,56 +54,114 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Commerce workspace</small></div></div>
       <div class="tenant-card"><small>BUSINESS</small><select id="business-select" aria-label="Select business"></select><span id="role-label">Owner</span></div>
-      <nav><a class="active" href="#pos">▣ <span>Sales & POS</span></a><a href="#sales-history">▤ <span>Sales history</span></a><a class="reports-nav-item" href="#reports">▥ <span>Reports</span></a><a href="#catalogue">▦ <span>Products</span></a><a href="#inventory">⇧ <span>Inventory</span></a><a href="#branches">⌂ <span>Branches</span></a><a class="customers-nav-item" href="#customers">♙ <span>Customers &amp; Cards</span></a><a href="#team">♙ <span>Team access</span></a></nav>
+      <nav><a class="reports-nav-item" href="#overview">⌂ <span>Overview</span></a><a class="active" href="#pos">▣ <span>Sales & POS</span></a><a href="#sales-history">▤ <span>Sales history</span></a><a class="reports-nav-item" href="#reports">▥ <span>Reports</span></a><a href="#catalogue">▦ <span>Products</span></a><a href="#inventory">⇧ <span>Inventory</span></a><a href="#branches">⌂ <span>Branches</span></a><a class="customers-nav-item" href="#customers">♙ <span>Customers &amp; Cards</span></a><a href="#team">♙ <span>Team access</span></a></nav>
       <div class="sidebar-bottom"><div class="avatar" id="user-avatar">U</div><div class="user-info"><strong id="user-name">User</strong><small id="user-email"></small></div><button id="logout" class="logout" type="button">Sign out</button></div>
     </aside>
     <section class="main-panel">
       <header class="topbar"><div><small id="page-breadcrumb">WORKSPACE / SALES &amp; POS</small><h1 id="page-title">Sales &amp; POS</h1><p id="business-title" class="muted">Business</p></div><div class="top-right"><span class="secure-indicator">● Secure session</span><span id="mode-pill" class="mode-pill">Single store</span></div></header>
       <div id="workspace-message" class="message workspace-message" role="status"></div>
 
-      <section id="pos" class="section pos-section">
-        <div class="section-heading"><div><p class="eyebrow">POINT OF SALE</p><h2>New sale</h2><p class="muted">Create a paid sale at a branch. Stock is checked and reduced only after the sale is saved successfully.</p></div><label class="pos-branch-label">Selling branch<select id="pos-branch" required></select></label></div>
-        <div class="pos-layout">
-          <div class="panel pos-catalogue">
-            <div class="table-title pos-search-title"><div><h3>Choose products</h3><p class="muted">Search by product name, SKU or barcode.</p></div><input id="pos-product-search" type="search" autocomplete="off" placeholder="Enter product name, SKU or scan barcode"></div>
-            <div id="pos-product-list" class="pos-product-grid"><p class="empty">Sign in to load products.</p></div>
-          </div>
-          <div class="panel pos-cart">
-            <div class="table-title"><h3>Current bill</h3><span id="pos-cart-count" class="muted">0 items</span></div>
-            <div class="table-wrap pos-bill-table"><table><thead><tr><th>ITEM</th><th>SKU</th><th>UNIT PRICE</th><th>QTY</th><th>LINE TOTAL</th><th></th></tr></thead><tbody id="pos-cart-rows"><tr><td colspan="6" class="empty">Add a product to begin.</td></tr></tbody></table></div>
-            <div class="pos-member-box">
-              <div class="pos-member-lookup">
-                <label>Customer membership card number<input id="pos-membership-card" maxlength="24" autocomplete="off" placeholder="Scan or enter card number"></label>
-                <div class="pos-member-actions"><button id="pos-lookup-member" class="secondary" type="button">Find card</button><button id="pos-clear-member" class="text-button" type="button">Clear</button></div>
-              </div>
-              <div id="pos-member-info" class="member-info hidden" aria-live="polite"></div>
-              <div class="pos-customer-fields">
-                <label>Customer name (optional)<input id="pos-customer-name" maxlength="120" autocomplete="off" placeholder="Customer name"></label>
-                <label>Mobile number (optional)<input id="pos-customer-mobile" type="tel" maxlength="20" autocomplete="off" placeholder="+91..."></label>
-              </div>
-            </div>
-            <div class="pos-totals">
-              <div><span>Subtotal</span><strong id="pos-subtotal">₹0.00</strong></div>
-              <div><span>GST / tax</span><strong id="pos-tax">₹0.00</strong></div>
-              <div id="pos-loyalty-discount-row" class="loyalty-discount-row hidden"><span>Membership discount</span><strong id="pos-loyalty-discount">−₹0.00</strong></div>
-              <div class="redeem-points-row"><label>Redeem points <input id="pos-redeem-points" type="number" min="0" step="1" value="0" disabled></label><small id="pos-points-hint">Find a membership card to use points. 100 points = ₹10 off.</small></div>
-              <div class="grand"><span>Amount to pay</span><strong id="pos-grand-total">₹0.00</strong></div>
-            </div>
-            <div class="pos-payment">
-              <label>Payment method<select id="pos-payment-method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></label>
-              <label>Amount received (₹)<input id="pos-payment-amount" type="number" min="0" step="0.01" value="0.00" autocomplete="off"></label>
-              <label>Reference (optional)<input id="pos-payment-reference" maxlength="120" autocomplete="off" placeholder="UPI / card reference"></label>
-            </div>
-            <div class="pos-change-summary"><span id="pos-balance-label">Balance due</span><strong id="pos-balance-amount">₹0.00</strong></div>
-            <button id="pos-checkout" class="primary full sales-writer" type="button" disabled>Complete sale</button>
-            <p class="muted">Cash change is calculated automatically. UPI and card entries must equal the amount to pay. Payment methods are recorded by the cashier; no payment gateway is connected.</p>
-            <p id="pos-message" class="message" role="status"></p>
+      <section id="overview" class="section dashboard-section reports-authorized">
+        <div class="section-heading dashboard-heading">
+          <div><p class="eyebrow">BUSINESS OVERVIEW</p><h2>Good business starts with a clear view.</h2><p class="muted">Live sales and stock information for the selected business and accessible branches.</p></div>
+          <div class="dashboard-filters">
+            <label>Period<select id="dashboard-period"><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+            <label>Branch<select id="dashboard-branch"><option value="">All accessible branches</option></select></label>
+            <button id="dashboard-refresh" class="secondary" type="button">↻ Refresh</button>
           </div>
         </div>
+        <div class="dashboard-kpis">
+          <article class="dashboard-kpi"><span class="kpi-icon kpi-blue">₹</span><div><small>Sales</small><strong id="dashboard-sales">₹0.00</strong><span id="dashboard-sales-caption">For selected period</span></div></article>
+          <article class="dashboard-kpi"><span class="kpi-icon kpi-green">▣</span><div><small>Orders</small><strong id="dashboard-orders">0</strong><span>Completed transactions</span></div></article>
+          <article class="dashboard-kpi"><span class="kpi-icon kpi-violet">↗</span><div><small>Average order</small><strong id="dashboard-average">₹0.00</strong><span>Average bill value</span></div></article>
+          <article class="dashboard-kpi"><span class="kpi-icon kpi-orange">!</span><div><small>Low stock</small><strong id="dashboard-low-stock">0</strong><span>Items at or below reorder level</span></div></article>
+        </div>
+        <div class="dashboard-main-grid">
+          <section class="panel dashboard-chart-panel">
+            <div class="panel-heading"><div><h3>Sales overview</h3><p class="muted">Sales by day for the selected period</p></div><span class="live-tag">● LIVE DATA</span></div>
+            <div id="dashboard-chart" class="dashboard-chart"><p class="empty">Sales will appear here after your first transaction.</p></div>
+          </section>
+          <section class="panel dashboard-branch-panel">
+            <div class="panel-heading"><div><h3>Branch performance</h3><p class="muted">Sales grouped by store</p></div></div>
+            <div id="dashboard-branches" class="dashboard-branch-list"><p class="empty">No branch sales yet.</p></div>
+          </section>
+        </div>
+        <div class="dashboard-bottom-grid">
+          <section class="panel">
+            <div class="panel-heading"><div><h3>Recent transactions</h3><p class="muted">Latest completed sales</p></div><a href="#sales-history" class="inline-link">View all →</a></div>
+            <div class="table-wrap"><table class="dashboard-table"><thead><tr><th>INVOICE</th><th>BRANCH</th><th>TIME</th><th class="align-right">TOTAL</th></tr></thead><tbody id="dashboard-recent"><tr><td colspan="4" class="empty">No transactions yet.</td></tr></tbody></table></div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><h3>Payment methods</h3><p class="muted">Collected tender value</p></div></div>
+            <div id="dashboard-payments" class="dashboard-payment-list"><p class="empty">No payments yet.</p></div>
+          </section>
+        </div>
+        <p id="dashboard-message" class="message" role="status"></p>
+      </section>
+
+      <section id="pos" class="section pos-section">
+        <div class="pos-terminal-bar panel">
+          <div class="terminal-brand">
+            <div class="terminal-icon">R</div>
+            <div><p class="eyebrow">RETAILOS POINT OF SALE</p><h2>New transaction</h2><div class="terminal-meta"><span id="pos-store-name">Store</span><span>Cashier: <strong id="pos-cashier-name">—</strong></span><span class="terminal-online">● Ready</span><span id="pos-transaction-code">New sale</span></div></div>
+          </div>
+          <div class="terminal-actions">
+            <button id="pos-new-transaction" class="terminal-action terminal-action-green" type="button">＋ New transaction</button>
+            <button id="pos-focus-search" class="terminal-action terminal-action-blue" type="button">⌕ Product search</button>
+          </div>
+          <label class="pos-branch-label">Selling branch<select id="pos-branch" required></select></label>
+        </div>
+
+        <div class="pos-scan-panel panel">
+          <label for="pos-product-search"><span class="scan-label">▦ Scan products</span><input id="pos-product-search" type="search" autocomplete="off" placeholder="Scan barcode, SKU, or enter product name…"></label>
+          <p class="scan-hint">Tip: use a barcode scanner or type a product name / SKU and press Enter.</p>
+          <div id="pos-product-list" class="pos-product-grid"><p class="empty">Sign in to load products.</p></div>
+        </div>
+
+        <div class="pos-workspace-grid">
+          <section class="panel pos-cart">
+            <div class="panel-heading"><div class="cart-title"><span class="cart-title-icon">🛒</span><div><h3>Shopping cart</h3><p class="muted">Review items and quantities before checkout.</p></div></div><span id="pos-cart-count" class="cart-count">0 items</span></div>
+            <div class="table-wrap pos-bill-table"><table><thead><tr><th>PRODUCT DETAILS</th><th>SKU</th><th>PRICE</th><th>QTY</th><th>TAX</th><th>TOTAL</th><th>ACTION</th></tr></thead><tbody id="pos-cart-rows"><tr><td colspan="7" class="empty">Your cart is empty. Search or scan a product to begin.</td></tr></tbody></table></div>
+            <div class="cart-footnote"><span>✓ Stock is validated before checkout.</span><span>Prices and tax come from the product catalogue.</span></div>
+          </section>
+
+          <aside class="pos-summary-card">
+            <div class="pos-summary-header"><span>▣</span> Cart summary <small id="pos-summary-items">0 units</small></div>
+            <div class="pos-summary-body">
+              <div class="summary-line"><span>Subtotal</span><strong id="pos-subtotal">₹0.00</strong></div>
+              <div class="summary-line"><span>Tax</span><strong id="pos-tax">₹0.00</strong></div>
+              <div id="pos-loyalty-discount-row" class="summary-line summary-discount hidden"><span>Membership discount</span><strong id="pos-loyalty-discount">−₹0.00</strong></div>
+              <div class="summary-total"><span>Total amount</span><strong id="pos-grand-total">₹0.00</strong></div>
+
+              <div class="summary-member">
+                <label>Customer membership card<input id="pos-membership-card" maxlength="24" autocomplete="off" placeholder="Scan or enter card number"></label>
+                <div class="summary-member-actions"><button id="pos-lookup-member" class="summary-small-btn" type="button">Find card</button><button id="pos-clear-member" class="summary-clear-btn" type="button">Clear</button></div>
+                <div id="pos-member-info" class="member-info hidden" aria-live="polite"></div>
+                <div class="summary-customer-fields">
+                  <label>Customer name<input id="pos-customer-name" maxlength="120" autocomplete="off" placeholder="Optional"></label>
+                  <label>Mobile number<input id="pos-customer-mobile" type="tel" maxlength="20" autocomplete="off" placeholder="+91…"></label>
+                </div>
+                <label class="summary-redeem-label">Redeem points <input id="pos-redeem-points" type="number" min="0" step="1" value="0" disabled></label>
+                <small id="pos-points-hint" class="summary-hint">Find a card to use points. 100 points = ₹10 off.</small>
+              </div>
+
+              <div class="summary-payment">
+                <label>Payment method<select id="pos-payment-method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></label>
+                <label>Amount received (₹)<input id="pos-payment-amount" type="number" min="0" step="0.01" value="0.00" autocomplete="off"></label>
+                <label>Reference (optional)<input id="pos-payment-reference" maxlength="120" autocomplete="off" placeholder="UPI / card reference"></label>
+              </div>
+              <div class="summary-change"><span id="pos-balance-label">Balance due</span><strong id="pos-balance-amount">₹0.00</strong></div>
+              <button id="pos-checkout" class="summary-checkout sales-writer" type="button" disabled>▣ Checkout <span id="pos-checkout-amount">₹0.00</span></button>
+              <p class="summary-note">Cash change is calculated automatically. UPI and card must match the bill total. No payment gateway is connected.</p>
+              <p id="pos-message" class="message" role="status"></p>
+            </div>
+          </aside>
+        </div>
+
         <section id="pos-receipt" class="panel pos-receipt hidden" aria-live="polite">
           <div class="receipt-head"><div><h2>RetailOS</h2><p>Sales receipt</p></div><span class="access-pill">PAID</span></div>
           <div id="pos-receipt-details"></div>
-          <button id="pos-print-receipt" class="secondary" type="button">Print receipt</button>
+          <button id="pos-print-receipt" class="secondary" type="button">▣ Print receipt</button>
         </section>
       </section>
 
