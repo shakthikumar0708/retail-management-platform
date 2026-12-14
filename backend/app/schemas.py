@@ -101,6 +101,13 @@ class SaleItemInput(StrictModel):
     product_id: UUID
     quantity: Decimal = Field(gt=0, max_digits=14, decimal_places=3)
 
+    @field_validator("quantity")
+    @classmethod
+    def quantity_must_be_whole_units(cls, value: Decimal) -> Decimal:
+        if value != value.to_integral_value():
+            raise ValueError("POS product quantity must be a whole number.")
+        return value
+
 
 class SalePaymentInput(StrictModel):
     method: Literal["cash", "upi", "card"]
