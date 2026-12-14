@@ -49,7 +49,8 @@ const WORKSPACE_PAGES = {
 
 function activateWorkspacePage() {
   const pageId = window.location.hash.replace(/^#/, "");
-  const activePage = WORKSPACE_PAGES[pageId] ? pageId : "pos";
+  const requestedPage = WORKSPACE_PAGES[pageId] ? pageId : "pos";
+  const activePage = requestedPage === "reports" && !["owner", "manager"].includes(activeRole) ? "pos" : requestedPage;
   if (window.location.hash !== "#" + activePage) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + activePage);
   }
