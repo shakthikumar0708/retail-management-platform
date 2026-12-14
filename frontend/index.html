@@ -52,7 +52,7 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Commerce workspace</small></div></div>
       <div class="tenant-card"><small>BUSINESS</small><select id="business-select" aria-label="Select business"></select><span id="role-label">Owner</span></div>
-      <nav><a class="active" href="#pos">▣ <span>Sales & POS</span></a><a href="#sales-history">▤ <span>Sales history</span></a><a class="reports-nav-item" href="#reports">▥ <span>Reports</span></a><a href="#catalogue">▦ <span>Products</span></a><a href="#inventory">⇧ <span>Inventory</span></a><a href="#branches">⌂ <span>Branches</span></a><a href="#customers">♙ <span>Customers &amp; Cards</span></a><a href="#team">♙ <span>Team access</span></a></nav>
+      <nav><a class="active" href="#pos">▣ <span>Sales & POS</span></a><a href="#sales-history">▤ <span>Sales history</span></a><a class="reports-nav-item" href="#reports">▥ <span>Reports</span></a><a href="#catalogue">▦ <span>Products</span></a><a href="#inventory">⇧ <span>Inventory</span></a><a href="#branches">⌂ <span>Branches</span></a><a class="customers-nav-item" href="#customers">♙ <span>Customers &amp; Cards</span></a><a href="#team">♙ <span>Team access</span></a></nav>
       <div class="sidebar-bottom"><div class="avatar" id="user-avatar">U</div><div class="user-info"><strong id="user-name">User</strong><small id="user-email"></small></div><button id="logout" class="logout" type="button">Sign out</button></div>
     </aside>
     <section class="main-panel">
@@ -174,7 +174,7 @@
         <div class="panel table-panel"><div class="table-title"><h3>Current stock</h3><button id="refresh-inventory" class="secondary" type="button">Refresh</button></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>BRANCH</th><th>SKU</th><th>ON HAND</th><th>REORDER AT</th></tr></thead><tbody id="inventory-rows"><tr><td colspan="5" class="empty">No inventory loaded.</td></tr></tbody></table></div></div>
       </section>
 
-      <section id="customers" class="section">
+      <section id="customers" class="section customers-authorized">
         <div class="section-heading"><div><p class="eyebrow">CUSTOMER LOYALTY</p><h2>Customers &amp; membership cards</h2><p class="muted">Create a member record and issue a random card number. The card number contains no personal information.</p></div></div>
         <form id="customer-form" class="panel">
           <div class="panel-title"><div><h3>Register a customer</h3><p class="muted">Name and mobile number are used for the customer record. RetailOS generates the membership card number.</p></div></div>
