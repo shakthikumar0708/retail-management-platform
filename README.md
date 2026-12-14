@@ -2,7 +2,7 @@
 
 A multi-tenant SaaS foundation for independent retailers and multi-branch businesses. The current milestone implements real API authentication, business onboarding, role-based and branch-scoped access, database-backed product catalogue, and branch inventory.
 
-> **Status:** Secure foundation / early MVP. POS billing, e-commerce checkout, subscriptions, mobile and desktop clients, offline synchronization, full reporting, email verification, password reset, and production operations are not yet complete. Do not onboard paying stores yet.
+> **Status:** Early MVP with a working authenticated POS sale flow, printable sales receipts, sales history and date/branch-filtered reports. It records payment tenders but does not process payments through a bank/UPI/card gateway. Returns/refunds, GST-compliant invoice configuration, e-commerce checkout, subscriptions, mobile/desktop clients, offline sync, account recovery, MFA and production operations remain incomplete. Do not onboard paying stores or use this as a production GST invoicing system yet.
 
 ## What is implemented
 
@@ -75,7 +75,7 @@ All endpoints are under /api/v1.
 | GET | /businesses/{id}/inventory | List branch stock within caller scope |
 | PUT | /businesses/{id}/inventory | Owner/manager sets stock in an assigned branch |
 
-Swagger docs are available only outside production.
+Swagger docs are available only outside production. The sales endpoints are documented under the `sales` tag.
 
 ## Role permissions
 
@@ -89,11 +89,11 @@ Swagger docs are available only outside production.
 | Create/edit product catalogue | Yes | No | No |
 | View inventory | All | Assigned | Assigned |
 | Update inventory | All | Assigned | No |
-| Reports access | All | Assigned | No |
+| Record/view sales | Yes | Assigned | Assigned |\n| Reports access | All | Assigned | No |
 
 The API checks the current user's membership and permission on every business request. A manager/cashier cannot gain access by changing a branch ID in the request.
 
-## Product and inventory model
+## POS checkout rules\n\n- Unit prices are treated as pre-tax prices. Each line's GST/tax is calculated from the product tax rate and rounded to two decimal places; invoice total must be fully paid before a sale is accepted.\n- A cashier/manager can sell only at branches assigned to their membership. Owners can sell at all active branches.\n- Checkout uses database row locks for stock rows, rejects insufficient stock, writes the sale, line snapshots, payment records, audit entry and stock decrement in one transaction. A failed checkout does not commit those changes.\n- The frontend sends an idempotency key; retrying the same checkout returns the original invoice instead of creating a second sale.\n- Cash/UPI/card are payment methods recorded by the cashier. No card processing, UPI intent/collect, settlement reconciliation or payment-provider verification is performed by this local MVP. Do not treat a selected payment method as external processor confirmation.\n- Receipts are printable, but GSTIN, legal seller address, HSN/SAC, place-of-supply and other tax invoice setup are not configured. Validate invoice requirements with an Indian tax professional before real-world use.\n\n## Product and inventory model
 
 A product belongs to a business and its catalogue identity (SKU, barcode, name, category, price and tax) is shared across that business. Stock quantity and reorder level belong to a branch. A manager can update inventory only at explicitly assigned branches.
 
@@ -116,7 +116,7 @@ cd backend
 pytest ../tests -q
 ~~~
 
-Tests cover registration, product CRUD, tenant isolation, logout revocation, branch-scoped manager access, role permissions, and safe error responses.
+Tests cover registration, product CRUD, tenant isolation, logout revocation, branch-scoped manager access, role permissions, safe error responses, POS invoice calculations, payment reconciliation, idempotent checkout, stock decrement and cashier branch restrictions.
 
 ## Security posture and release gate
 
