@@ -241,6 +241,15 @@ def test_refresh_cookie_restores_session_after_browser_reload_and_rotates(client
     first_refresh_cookie = client.cookies.get("retailos_refresh")
     assert first_refresh_cookie
     assert registered["access_token"]
+    cookie_header = client.cookies.get("retailos_refresh")
+    assert cookie_header
+    # Starlette TestClient exposes parsed cookies; verify the response header flags directly.
+    initial_cookie_response = client.post("/api/v1/auth/refresh")
+    assert initial_cookie_response.status_code == 200
+    set_cookie = initial_cookie_response.headers["set-cookie"].lower()
+    assert "httponly" in set_cookie
+    assert "samesite=lax" in set_cookie
+    assert "path=/api/v1/auth" in set_cookie
 
     refreshed = client.post("/api/v1/auth/refresh")
     assert refreshed.status_code == 200, refreshed.text
@@ -447,3 +456,14 @@ def test_removed_branch_assignment_revokes_existing_branch_token_reads(client):
         headers=manager_headers,
     )
     assert explicit_removed_branch.status_code == 403
+
+
+def test_refresh_cookie_rejects_untrusted_origin(client):
+    registered = create_owner(client, "csrf-check@example.com")
+    assert registered["access_token"]
+    rejected = client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "https://attacker.example"},
+    )
+    assert rejected.status_code == 403
+
