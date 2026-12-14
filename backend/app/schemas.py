@@ -107,6 +107,14 @@ class SalePaymentInput(StrictModel):
     reference: str | None = Field(default=None, max_length=120)
 
 
+
+
+
+class CustomerCreate(StrictModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    mobile: str = Field(min_length=7, max_length=20)
+
+
 class SaleCreate(StrictModel):
     branch_id: UUID
     idempotency_key: UUID
@@ -114,3 +122,5 @@ class SaleCreate(StrictModel):
     payments: list[SalePaymentInput] = Field(min_length=1, max_length=3)
     customer_name: str | None = Field(default=None, min_length=2, max_length=120)
     customer_mobile: str | None = Field(default=None, min_length=7, max_length=20)
+    membership_card_code: str | None = Field(default=None, min_length=8, max_length=24, pattern=r"^[A-Za-z0-9-]+$")
+    redeem_points: int = Field(default=0, ge=0, le=1000000)
