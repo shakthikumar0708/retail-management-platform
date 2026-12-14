@@ -23,7 +23,8 @@ from fastapi.testclient import TestClient
 
 from app.db import Base, engine
 from app.main import app
-from app.models import BusinessMembership
+from app.models import BusinessMembership, PlatformAdmin, User
+from app.security import hash_password
 from app.settings import settings
 from app.db import SessionLocal
 
@@ -35,6 +36,17 @@ TEST_CLIENT_IPS = count(10)
 def client():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        master_user = User(
+            email="master@example.com",
+            full_name="Platform Master",
+            password_hash=hash_password("Master-Admin-Strong-Password-123"),
+            status="active",
+        )
+        db.add(master_user)
+        db.flush()
+        db.add(PlatformAdmin(user_id=master_user.id, active=True))
+        db.commit()
     # Keep each test's simulated IP distinct so the production IP throttle
     # remains enabled while tests do not consume one another's registration quota.
     test_ip = f"127.0.0.{next(TEST_CLIENT_IPS)}"
@@ -43,16 +55,43 @@ def client():
     Base.metadata.drop_all(bind=engine)
 
 
+def master_login(client: TestClient):
+    response = client.post("/api/v1/auth/login", json={
+        "email": "master@example.com",
+        "password": "Master-Admin-Strong-Password-123",
+    })
+    assert response.status_code == 200, response.text
+    return response.json()["access_token"]
+
+
 def create_owner(client: TestClient, email: str = "owner@example.com"):
-    response = client.post("/api/v1/auth/register", json={
+    master_token = master_login(client)
+    headers = auth(master_token)
+    created = client.post("/api/v1/master/businesses", headers=headers, json={
         "business_name": "Sample Retail",
-        "owner_full_name": "Store Owner",
-        "email": email,
-        "password": "A-Strong-Unique-Password-123",
         "first_branch_name": "Main Store",
     })
-    assert response.status_code == 201, response.text
-    return response.json()
+    assert created.status_code == 201, created.text
+    business = created.json()
+    invitation = client.post(
+        f"/api/v1/master/businesses/{business['id']}/invitations",
+        headers=headers,
+        json={"email": email, "role": "owner", "branch_ids": []},
+    )
+    assert invitation.status_code == 201, invitation.text
+    accepted = client.post("/api/v1/auth/accept-invitation", json={
+        "token": invitation.json()["one_time_invitation_token"],
+        "full_name": "Store Owner",
+        "password": "A-Strong-Unique-Password-123",
+    })
+    assert accepted.status_code == 201, accepted.text
+    branch = business["first_branch"]
+    return {
+        **accepted.json(),
+        "business": business,
+        "first_branch": branch,
+        "master_token": master_token,
+    }
 
 
 def auth(token: str):
@@ -132,8 +171,8 @@ def test_branch_scoped_manager_invitation_and_inventory_permissions(client):
     product_id = product.json()["id"]
 
     invite = client.post(
-        f"/api/v1/businesses/{business_id}/members/invitations",
-        headers=owner_headers,
+        f"/api/v1/master/businesses/{business_id}/invitations",
+        headers=auth(owner["master_token"]),
         json={"email": "manager@example.com", "role": "manager", "branch_ids": [first_branch_id]},
     )
     assert invite.status_code == 201, invite.text
@@ -288,7 +327,7 @@ def test_branch_login_is_locked_to_one_store_while_owner_login_sees_all(client):
 
     invite = client.post(
         f"/api/v1/businesses/{business_id}/members/invitations",
-        headers=owner_headers,
+        headers=auth(owner["master_token"]),
         json={
             "email": "single-branch-manager@example.com",
             "role": "manager",
@@ -405,7 +444,7 @@ def test_removed_branch_assignment_revokes_existing_branch_token_reads(client):
 
     invitation = client.post(
         f"/api/v1/businesses/{business_id}/members/invitations",
-        headers=owner_headers,
+        headers=auth(owner["master_token"]),
         json={
             "email": "branch-revocation-manager@example.com",
             "role": "manager",
@@ -590,3 +629,78 @@ def test_whole_rupee_rounding_examples_three_thirty_and_three_seventy(client):
         assert sale.status_code == 201, sale.text
         assert sale.json()["grand_total"] == "4.00"
         assert sale.json()["round_off_amount"] == expected_round_off
+
+
+def test_public_business_registration_is_disabled_and_master_portal_is_separate(client):
+    denied = client.post("/api/v1/auth/register", json={
+        "business_name": "Public Signup",
+        "owner_full_name": "Unapproved Owner",
+        "email": "public@example.com",
+        "password": "A-Strong-Unique-Password-123",
+    })
+    assert denied.status_code == 403
+
+    master_token = master_login(client)
+    me = client.get("/api/v1/auth/me", headers=auth(master_token))
+    assert me.status_code == 200
+    assert me.json()["access_mode"] == "platform_admin"
+    assert me.json()["businesses"] == []
+
+    overview = client.get("/api/v1/master/overview", headers=auth(master_token))
+    assert overview.status_code == 200
+    assert overview.json()["businesses"] == 0
+
+
+def test_master_admin_creates_business_owner_and_assigns_hierarchy(client):
+    master_token = master_login(client)
+    headers = auth(master_token)
+    created = client.post("/api/v1/master/businesses", headers=headers, json={
+        "business_name": "Central Retail",
+        "first_branch_name": "Chennai Main",
+    })
+    assert created.status_code == 201, created.text
+    business_id = created.json()["id"]
+    branch_id = created.json()["first_branch"]["id"]
+
+    owner_invite = client.post(f"/api/v1/master/businesses/{business_id}/invitations", headers=headers, json={
+        "email": "central-owner@example.com", "role": "owner", "branch_ids": [],
+    })
+    assert owner_invite.status_code == 201, owner_invite.text
+    owner = client.post("/api/v1/auth/accept-invitation", json={
+        "token": owner_invite.json()["one_time_invitation_token"],
+        "full_name": "Central Owner", "password": "A-Strong-Unique-Password-123",
+    })
+    assert owner.status_code == 201, owner.text
+
+    admin_invite = client.post(f"/api/v1/master/businesses/{business_id}/invitations", headers=headers, json={
+        "email": "central-admin@example.com", "role": "admin", "branch_ids": [],
+    })
+    assert admin_invite.status_code == 201, admin_invite.text
+    admin = client.post("/api/v1/auth/accept-invitation", json={
+        "token": admin_invite.json()["one_time_invitation_token"],
+        "full_name": "Central Admin", "password": "A-Strong-Unique-Password-123",
+    })
+    assert admin.status_code == 201, admin.text
+    assert admin.json()["access_mode"] == "business_all_branches"
+
+    manager_invite = client.post(f"/api/v1/master/businesses/{business_id}/invitations", headers=headers, json={
+        "email": "central-manager@example.com", "role": "manager",
+        "branch_ids": [branch_id],
+    })
+    assert manager_invite.status_code == 201, manager_invite.text
+    manager = client.post("/api/v1/auth/accept-invitation", json={
+        "token": manager_invite.json()["one_time_invitation_token"],
+        "full_name": "Central Manager", "password": "A-Strong-Unique-Password-123",
+    })
+    assert manager.status_code == 201, manager.text
+
+    members = client.get(f"/api/v1/master/businesses/{business_id}/members", headers=headers)
+    assert members.status_code == 200
+    assert {item["role"] for item in members.json()["items"]} >= {"owner", "admin", "manager"}
+
+    # Business users cannot provision new accounts or create new businesses.
+    business_headers = auth(owner.json()["access_token"])
+    forbidden = client.post(f"/api/v1/businesses/{business_id}/members/invitations", headers=business_headers, json={
+        "email": "not-allowed@example.com", "role": "cashier", "branch_ids": [branch_id],
+    })
+    assert forbidden.status_code == 403
