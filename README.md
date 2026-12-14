@@ -116,11 +116,11 @@ cd backend
 pytest ../tests -q
 ~~~
 
-Tests cover registration, product CRUD, tenant isolation, logout revocation, branch-scoped manager access, role permissions, safe error responses, POS invoice calculations, payment reconciliation, idempotent checkout, stock decrement and cashier branch restrictions.
+Tests cover registration, product CRUD, tenant isolation, logout revocation, persistent refresh-cookie rotation and recovery, branch-bound login, owner-wide branch visibility, branch-scoped manager access, role permissions, safe error responses, POS invoice calculations, payment reconciliation, idempotent checkout, stock decrement and cashier branch restrictions.
 
 ## Security posture and release gate
 
-Security controls included here do not equal a completed security audit. Before production, add verified email and password recovery, MFA for owners, transactional invite delivery, durable account-level abuse monitoring, refresh-token/session device management, production TLS termination, managed secret storage, database backup/restore tests, dependency scanning, penetration testing, privacy/data-retention policies, and security review of any new endpoints.
+Security controls included here do not equal a completed security audit. Before production, add verified email and password recovery, MFA for owners, transactional invite delivery, durable account-level abuse monitoring, multi-device session management, production TLS termination, managed secret storage, database backup/restore tests, dependency scanning, penetration testing, privacy/data-retention policies, and security review of any new endpoints.
 
 Never commit real secrets, customer exports, database dumps, signing keys or payment credentials. Public repository contents are readable by anyone.
 
@@ -138,3 +138,15 @@ Never commit real secrets, customer exports, database dumps, signing keys or pay
 ## Cash received and change due
 
 The POS amount-received field represents the amount handed over by the customer. For a single cash payment, the amount may exceed the bill and the API stores the amount applied to the invoice separately from the amount tendered; the difference is returned as `change_due`. For UPI/card, the cashier must enter the exact bill amount. Split tenders must add up exactly to the invoice total. Cash change is not included in sales revenue or payment-method totals.
+
+## Persistent sessions and branch login
+
+- The API access token is short-lived (20 minutes by default). The browser automatically requests a new access token before expiry.
+- A rotating refresh token is kept in a HttpOnly, SameSite=Lax cookie and only its SHA-256 hash is stored in the database. The session lifetime defaults to 30 days and slides forward when it is refreshed. Sign-out revokes active sessions and access tokens.
+- Refreshing the browser page restores the signed-in session; the access token is not stored in localStorage or sessionStorage.
+- The workspace refreshes product, inventory, POS and sales data automatically while the page is open, and reloads the affected data after a successful save. It does not perform a full browser-page reload.
+- Owner sign-in: leave Branch ID blank. The owner sees all branches across businesses where they are an owner.
+- Manager/cashier sign-in: enter the assigned Branch ID with the email and password. The signed-in token is restricted server-side to that branch. The employee cannot access another branch by changing a URL or request parameter.
+- The owner can copy a Branch ID from the Branches page and share it privately with the assigned employee. To sign in to a different assigned branch, sign out and sign in again using that branch's ID.
+- Product catalogue and membership-card directory are shared across the business by design. Branch inventory, sales history, reports and branch lists are restricted to the selected branch for branch logins.
+- Optional setting: REFRESH_SESSION_TTL_DAYS=30 (allowed range 1–90). Access token lifetime remains controlled by ACCESS_TOKEN_TTL_MINUTES.
