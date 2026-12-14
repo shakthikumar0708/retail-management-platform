@@ -333,3 +333,92 @@ def test_pos_rejects_fractional_quantities_and_paise_payment_amounts(client):
     })
     assert fractional_payment.status_code == 422
     assert "whole rupees" in str(fractional_payment.json()).lower()
+
+
+
+def test_sales_report_filters_and_product_category_employee_customer_breakdowns(client):
+    owner = register_owner(client, "report-filters@example.com")
+    business_id = owner["business"]["id"]
+    branch_id = owner["first_branch"]["id"]
+    token_headers = headers(owner["access_token"])
+
+    product = client.post(
+        f"/api/v1/businesses/{business_id}/products",
+        headers=token_headers,
+        json={
+            "sku": "REPORT-DRINK-01",
+            "name": "Filter Test Juice",
+            "category": "Beverages",
+            "unit_price": "120.00",
+            "tax_rate": "0",
+        },
+    )
+    assert product.status_code == 201, product.text
+    product_id = product.json()["id"]
+
+    stock = client.put(
+        f"/api/v1/businesses/{business_id}/inventory",
+        headers=token_headers,
+        json={
+            "branch_id": branch_id,
+            "product_id": product_id,
+            "quantity": "10",
+            "reorder_level": "1",
+        },
+    )
+    assert stock.status_code == 200, stock.text
+
+    sale = client.post(
+        f"/api/v1/businesses/{business_id}/sales",
+        headers=token_headers,
+        json={
+            "branch_id": branch_id,
+            "idempotency_key": str(uuid4()),
+            "customer_name": "Nila Report Customer",
+            "customer_mobile": "9876504321",
+            "items": [{"product_id": product_id, "quantity": "2"}],
+            "payments": [{"method": "cash", "amount": "240"}],
+        },
+    )
+    assert sale.status_code == 201, sale.text
+
+    current_user = client.get("/api/v1/auth/me", headers=token_headers)
+    assert current_user.status_code == 200, current_user.text
+    employee_id = current_user.json()["user"]["id"]
+
+    report_url = f"/api/v1/businesses/{business_id}/reports/sales"
+    base = client.get(report_url, headers=token_headers)
+    assert base.status_code == 200, base.text
+    result = base.json()
+    assert result["order_count"] == 1
+    assert result["gross_sales"] == "240.00"
+    assert result["by_product"][0]["product_id"] == product_id
+    assert result["by_product"][0]["units_sold"] == "2.000"
+    assert result["by_category"][0]["category"] == "Beverages"
+    assert result["by_employee"][0]["employee_id"] == employee_id
+    assert result["by_customer"][0]["customer_name"] == "Nila Report Customer"
+    assert result["comparison"]["order_count"] == 0
+
+    filtered = client.get(
+        report_url,
+        headers=token_headers,
+        params={
+            "branch_id": branch_id,
+            "product_id": product_id,
+            "category": "Beverages",
+            "employee_id": employee_id,
+            "payment_method": "cash",
+            "customer_search": "Nila",
+        },
+    )
+    assert filtered.status_code == 200, filtered.text
+    assert filtered.json()["order_count"] == 1
+    assert filtered.json()["gross_sales"] == "240.00"
+
+    no_match = client.get(
+        report_url,
+        headers=token_headers,
+        params={"category": "Not a real category"},
+    )
+    assert no_match.status_code == 200, no_match.text
+    assert no_match.json()["order_count"] == 0
