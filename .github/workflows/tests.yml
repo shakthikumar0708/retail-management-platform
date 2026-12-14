@@ -28,3 +28,7 @@ jobs:
         run: alembic upgrade head
       - name: Check frontend JavaScript syntax
         run: node --check frontend/app.js && node --check frontend/pos.js && node --check frontend/customers.js
+      - name: Build API container and verify it runs as non-root
+        run: |
+          docker build -t retailpos-api:ci ./backend
+          docker run --rm --entrypoint python retailpos-api:ci -c "import os; assert os.getuid() != 0, 'API container must not run as root'"
