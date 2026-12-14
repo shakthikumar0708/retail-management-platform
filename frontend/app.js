@@ -118,6 +118,7 @@ async function api(path, options = {}) {
 }
 
 const WORKSPACE_PAGES = {
+  "overview": { title: "Overview", breadcrumb: "WORKSPACE / BUSINESS OVERVIEW" },
   "pos": { title: "Sales & POS", breadcrumb: "WORKSPACE / SALES & POS" },
   "sales-history": { title: "Sales History", breadcrumb: "WORKSPACE / TRANSACTIONS / SALES HISTORY" },
   "reports": { title: "Sales Reports", breadcrumb: "WORKSPACE / REPORTS" },
@@ -131,7 +132,7 @@ const WORKSPACE_PAGES = {
 function activateWorkspacePage() {
   const pageId = window.location.hash.replace(/^#/, "");
   const requestedPage = WORKSPACE_PAGES[pageId] ? pageId : "pos";
-  const activePage = requestedPage === "reports" && !["owner", "manager"].includes(activeRole) ? "pos" : (requestedPage === "customers" && !["owner", "manager", "cashier"].includes(activeRole) ? "pos" : requestedPage);
+  const activePage = (["overview", "reports"].includes(requestedPage) && !["owner", "manager"].includes(activeRole)) ? "pos" : (requestedPage === "customers" && !["owner", "manager", "cashier"].includes(activeRole) ? "pos" : requestedPage);
   if (window.location.hash !== "#" + activePage) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + activePage);
   }
@@ -223,6 +224,7 @@ async function selectBusiness(businessId) {
   await Promise.all([loadProducts(), loadInventory()]);
   if (window.initPosWorkspace) await window.initPosWorkspace();
   if (window.initCustomerPage) await window.initCustomerPage();
+  if (window.initDashboardPage) await window.initDashboardPage();
 }
 
 function renderBranches() {
@@ -486,6 +488,9 @@ async function refreshWorkspaceData() {
     if (window.refreshPosData) await window.refreshPosData();
     if (window.refreshCustomerData && window.location.hash === "#customers") {
       await window.refreshCustomerData();
+    }
+    if (window.refreshDashboardData && window.location.hash === "#overview") {
+      await window.refreshDashboardData();
     }
   } catch (error) {
     showMessage($("#workspace-message"), error.message, "error");
