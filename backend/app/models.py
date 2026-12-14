@@ -178,6 +178,7 @@ class Sale(Base):
     subtotal: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
     tax_total: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
     discount_amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False, default=0, server_default="0")
+    round_off_amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False, default=0, server_default="0")
     loyalty_points_redeemed: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
     loyalty_points_earned: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
     grand_total: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
@@ -235,6 +236,7 @@ class Customer(Base):
     __table_args__ = (
         UniqueConstraint("business_id", "id", name="uq_customer_business_id"),
         UniqueConstraint("business_id", "card_code", name="uq_customer_business_card"),
+        UniqueConstraint("business_id", "mobile_normalized", name="uq_customer_business_mobile_normalized"),
         CheckConstraint("points_balance >= 0", name="ck_customer_points_nonnegative"),
         CheckConstraint("status IN ('active','blocked')", name="ck_customer_status"),
         Index("ix_customers_business_name", "business_id", "full_name"),
@@ -245,10 +247,29 @@ class Customer(Base):
     card_code: Mapped[str] = mapped_column(String(24), nullable=False)
     full_name: Mapped[str] = mapped_column(String(120), nullable=False)
     mobile: Mapped[str] = mapped_column(String(20), nullable=False)
+    mobile_normalized: Mapped[str] = mapped_column(String(20), nullable=False)
     points_balance: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", server_default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+
+
+class CustomerCardAlias(Base):
+    __tablename__ = "customer_card_aliases"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["business_id", "customer_id"],
+            ["customers.business_id", "customers.id"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_customer_card_alias_customer", "business_id", "customer_id"),
+    )
+    business_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    card_code: Mapped[str] = mapped_column(String(24), primary_key=True)
+    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class CustomerPointsLedger(Base):
