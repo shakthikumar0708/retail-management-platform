@@ -120,6 +120,7 @@ async function api(path, options = {}) {
 const WORKSPACE_PAGES = {
   "overview": { title: "Overview", breadcrumb: "WORKSPACE / BUSINESS OVERVIEW" },
   "pos": { title: "Sales & POS", breadcrumb: "WORKSPACE / SALES & POS" },
+  "receipt-view": { title: "Bill Details", breadcrumb: "WORKSPACE / TRANSACTIONS / BILL DETAILS" },
   "sales-history": { title: "Sales History", breadcrumb: "WORKSPACE / TRANSACTIONS / SALES HISTORY" },
   "reports": { title: "Sales Reports", breadcrumb: "WORKSPACE / REPORTS" },
   "catalogue": { title: "Products", breadcrumb: "WORKSPACE / CATALOGUE / PRODUCTS" },
@@ -155,6 +156,7 @@ function activateWorkspacePage() {
 }
 
 window.addEventListener("popstate", activateWorkspacePage);
+window.addEventListener("hashchange", activateWorkspacePage);
 document.querySelectorAll(".sidebar nav a").forEach(link => {
   link.addEventListener("click", event => {
     event.preventDefault();
