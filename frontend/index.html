@@ -22,7 +22,9 @@
       <form id="login-form" class="auth-form">
         <h2>Welcome back</h2><p class="muted">Sign in to continue to your workspace.</p>
         <label>Email address<input name="email" type="email" autocomplete="username" required maxlength="320" placeholder="you@business.com"></label>
+        <label>Branch ID <span class="optional">required for manager/cashier; owner leave blank</span><input name="branch_id" type="text" autocomplete="off" maxlength="36" placeholder="Paste your assigned branch ID"></label>
         <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="128" placeholder="Your password"></label>
+        <p class="muted login-scope-help">Owner sign-in shows every branch in businesses you own. Branch staff must enter their assigned Branch ID to open that store only.</p>
         <button class="primary full" type="submit">Sign in securely</button>
       </form>
       <form id="register-form" class="auth-form hidden">
