@@ -159,7 +159,7 @@
 
               <div class="summary-payment">
                 <label>Payment method<select id="pos-payment-method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></label>
-                <label>Amount received (₹)<input id="pos-payment-amount" type="number" min="0" step="0.01" value="0.00" autocomplete="off"></label>
+                <label>Amount received (₹)<input id="pos-payment-amount" type="number" min="0" step="1" value="0" inputmode="numeric" autocomplete="off"></label>
                 <label>Reference (optional)<input id="pos-payment-reference" maxlength="120" autocomplete="off" placeholder="UPI / card reference"></label>
               </div>
               <div class="summary-change"><span id="pos-balance-label">Balance due</span><strong id="pos-balance-amount">₹0.00</strong></div>
