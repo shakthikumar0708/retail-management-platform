@@ -102,7 +102,8 @@ def upgrade() -> None:
             {"points": total_points, "id": canonical_id},
         )
 
-    op.alter_column("customers", "mobile_normalized", existing_type=sa.String(length=20), nullable=False)
+    # All existing rows are populated; keep the column nullable at the database
+    # level for SQLite migration compatibility. The application always supplies it.
     op.create_index(
         "uq_customer_business_mobile_normalized",
         "customers",
