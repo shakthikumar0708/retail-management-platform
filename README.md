@@ -142,7 +142,7 @@ The POS amount-received field represents the amount handed over by the customer.
 ## Persistent sessions and branch login
 
 - The API access token is short-lived (20 minutes by default). The browser automatically requests a new access token before expiry.
-- A rotating refresh token is kept in a HttpOnly, SameSite=Lax cookie and only its SHA-256 hash is stored in the database. The session lifetime defaults to 30 days and slides forward when it is refreshed. Sign-out revokes active sessions and access tokens.
+- A rotating refresh token is kept in a HttpOnly, SameSite=Lax cookie and only its SHA-256 hash is stored in the database. The session has a server-enforced 30-day absolute lifetime from login; background refresh does not extend that maximum. Sign-out revokes active sessions and access tokens.
 - Refreshing the browser page restores the signed-in session; the access token is not stored in localStorage or sessionStorage.
 - The workspace refreshes product, inventory, POS and sales data automatically while the page is open, and reloads the affected data after a successful save. It does not perform a full browser-page reload.
 - Owner sign-in: leave Branch ID blank. The owner sees all branches across businesses where they are an owner.
@@ -150,3 +150,5 @@ The POS amount-received field represents the amount handed over by the customer.
 - The owner can copy a Branch ID from the Branches page and share it privately with the assigned employee. To sign in to a different assigned branch, sign out and sign in again using that branch's ID.
 - Product catalogue and membership-card directory are shared across the business by design. Branch inventory, sales history, reports and branch lists are restricted to the selected branch for branch logins.
 - Optional setting: REFRESH_SESSION_TTL_DAYS=30 (allowed range 1–90). Access token lifetime remains controlled by ACCESS_TOKEN_TTL_MINUTES.
+- The cookie-based refresh endpoint also rejects a supplied Origin header unless it matches the configured CORS origin.
+- The API container runs as an unprivileged numeric user rather than root.
