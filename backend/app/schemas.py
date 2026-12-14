@@ -32,6 +32,7 @@ class RegisterRequest(StrictModel):
 class LoginRequest(StrictModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+    branch_id: UUID | None = None
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value): return str(value).strip().lower()
