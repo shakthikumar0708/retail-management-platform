@@ -705,3 +705,61 @@ footer { padding: 25px 0 10px; color: #9aa6b7; text-align: center; font-size: 10
   .points-member-summary { align-items: flex-start; flex-direction: column; }
   .member-suggestion { min-height: 57px; }
 }
+
+
+/* Keep POS scan + cart in the left lane and the important checkout action high on screen. */
+.pos-left-workspace {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+.pos-workspace-grid {
+  align-items: start;
+}
+.pos-summary-card {
+  position: sticky;
+  top: 14px;
+  align-self: start;
+  max-height: calc(100vh - 28px);
+  display: flex;
+  flex-direction: column;
+}
+.pos-summary-header {
+  flex: none;
+}
+.pos-summary-body {
+  min-height: 0;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.summary-checkout {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: 9px 0 13px;
+  box-shadow: 0 5px 15px rgba(7, 33, 83, .2);
+  outline: 2px solid rgba(255, 255, 255, .25);
+}
+@media (max-width: 1080px) {
+  .pos-summary-card {
+    position: static;
+    max-height: none;
+  }
+  .pos-summary-body {
+    max-height: none;
+    overflow: visible;
+  }
+  .summary-checkout {
+    position: sticky;
+    bottom: 8px;
+    top: auto;
+  }
+}
+@media (max-width: 780px) {
+  .pos-left-workspace { gap: 12px; }
+  .pos-summary-card { position: static; }
+  .pos-summary-body { max-height: none; overflow: visible; }
+}
