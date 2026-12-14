@@ -279,6 +279,7 @@ def login(request: Request, payload: LoginRequest, db: Db, response: Response):
 @app.post("/api/v1/auth/refresh", tags=["authentication"])
 @limiter.limit("30/minute")
 def refresh_session(
+    request: Request,
     db: Db,
     response: Response,
     refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,
