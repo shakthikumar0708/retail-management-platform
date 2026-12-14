@@ -18,6 +18,7 @@ os.environ["CORS_ORIGINS"] = "http://localhost:8080"
 
 import jwt
 import pytest
+from sqlalchemy import select
 from fastapi.testclient import TestClient
 
 from app.db import Base, engine
