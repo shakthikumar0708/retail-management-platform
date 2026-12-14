@@ -150,3 +150,72 @@ class MemberInvitation(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class Sale(Base):
+    __tablename__ = "sales"
+    __table_args__ = (
+        UniqueConstraint("business_id", "id", name="uq_sale_business_id"),
+        UniqueConstraint("business_id", "invoice_number", name="uq_sale_business_invoice"),
+        UniqueConstraint("business_id", "idempotency_key", name="uq_sale_business_idempotency"),
+        ForeignKeyConstraint(["business_id", "branch_id"], ["branches.business_id", "branches.id"], ondelete="RESTRICT"),
+        CheckConstraint("subtotal >= 0 AND tax_total >= 0 AND grand_total >= 0", name="ck_sale_amounts_nonnegative"),
+        CheckConstraint("status IN ('paid')", name="ck_sale_status"),
+        Index("ix_sales_business_created", "business_id", "created_at"),
+        Index("ix_sales_branch_created", "branch_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("businesses.id"), nullable=False)
+    branch_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    invoice_number: Mapped[str] = mapped_column(String(40), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(36), nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    customer_name: Mapped[str | None] = mapped_column(String(120))
+    customer_mobile: Mapped[str | None] = mapped_column(String(20))
+    subtotal: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    tax_total: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    grand_total: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="paid")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class SaleItem(Base):
+    __tablename__ = "sale_items"
+    __table_args__ = (
+        ForeignKeyConstraint(["business_id", "sale_id"], ["sales.business_id", "sales.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(["business_id", "product_id"], ["products.business_id", "products.id"], ondelete="RESTRICT"),
+        CheckConstraint("quantity > 0", name="ck_sale_item_quantity_positive"),
+        CheckConstraint("unit_price >= 0 AND tax_rate >= 0 AND tax_rate <= 100", name="ck_sale_item_price_tax"),
+        CheckConstraint("subtotal >= 0 AND tax_amount >= 0 AND line_total >= 0", name="ck_sale_item_amounts"),
+        Index("ix_sale_items_sale", "business_id", "sale_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    sale_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    product_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    product_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    sku: Mapped[str] = mapped_column(String(64), nullable=False)
+    quantity: Mapped[object] = mapped_column(Numeric(14, 3), nullable=False)
+    unit_price: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    tax_rate: Mapped[object] = mapped_column(Numeric(6, 3), nullable=False)
+    subtotal: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    tax_amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    line_total: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+
+
+class SalePayment(Base):
+    __tablename__ = "sale_payments"
+    __table_args__ = (
+        ForeignKeyConstraint(["business_id", "sale_id"], ["sales.business_id", "sales.id"], ondelete="CASCADE"),
+        CheckConstraint("method IN ('cash','upi','card')", name="ck_sale_payment_method"),
+        CheckConstraint("amount > 0", name="ck_sale_payment_amount_positive"),
+        Index("ix_sale_payments_sale", "business_id", "sale_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    sale_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    method: Mapped[str] = mapped_column(String(12), nullable=False)
+    amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    reference: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
