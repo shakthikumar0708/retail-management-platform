@@ -360,39 +360,256 @@ def get_sale(business_id: uuid.UUID, sale_id: uuid.UUID, db: Db, user: CurrentUs
 
 @router.get("/reports/sales")
 def sales_report(
-    business_id: uuid.UUID, db: Db, user: CurrentUser,
+    business_id: uuid.UUID,
+    db: Db,
+    user: CurrentUser,
     branch_id: uuid.UUID | None = None,
     from_date: date | None = None,
     to_date: date | None = None,
+    product_id: uuid.UUID | None = None,
+    category: str | None = Query(default=None, max_length=100),
+    employee_id: uuid.UUID | None = None,
+    payment_method: str | None = Query(default=None, pattern="^(cash|upi|card)$"),
+    customer_search: str | None = Query(default=None, max_length=100),
 ):
-    _, conditions = sale_conditions(db, business_id, user, branch_id, from_date, to_date)
+    membership, conditions = sale_conditions(db, business_id, user, branch_id, from_date, to_date)
+
+    if product_id is not None:
+        matching_product_sale = select(SaleItem.id).where(
+            SaleItem.business_id == business_id,
+            SaleItem.sale_id == Sale.id,
+            SaleItem.product_id == product_id,
+        ).exists()
+        conditions.append(matching_product_sale)
+
+    if category:
+        matching_category_sale = (
+            select(SaleItem.id)
+            .join(Product, (Product.id == SaleItem.product_id) & (Product.business_id == SaleItem.business_id))
+            .where(
+                SaleItem.business_id == business_id,
+                SaleItem.sale_id == Sale.id,
+                Product.category.ilike(category.strip()),
+            )
+            .exists()
+        )
+        conditions.append(matching_category_sale)
+
+    if employee_id is not None:
+        conditions.append(Sale.created_by == employee_id)
+
+    if payment_method:
+        matching_payment = select(SalePayment.id).where(
+            SalePayment.business_id == business_id,
+            SalePayment.sale_id == Sale.id,
+            SalePayment.method == payment_method,
+        ).exists()
+        conditions.append(matching_payment)
+
+    if customer_search:
+        term = f"%{customer_search.strip()}%"
+        conditions.append(
+            Sale.customer_name.ilike(term)
+            | Sale.customer_mobile.ilike(term)
+            | Sale.membership_card_code.ilike(term)
+        )
+
     totals = db.execute(select(
         func.count(Sale.id),
         func.coalesce(func.sum(Sale.subtotal), 0),
         func.coalesce(func.sum(Sale.tax_total), 0),
         func.coalesce(func.sum(Sale.discount_amount), 0),
         func.coalesce(func.sum(Sale.grand_total), 0),
+        func.coalesce(func.sum(Sale.amount_received), 0),
+        func.coalesce(func.sum(Sale.change_due), 0),
+        func.coalesce(func.sum(Sale.loyalty_points_earned), 0),
+        func.coalesce(func.sum(Sale.loyalty_points_redeemed), 0),
     ).where(*conditions)).one()
+
+    matching_sales = select(Sale.id).where(*conditions)
     daily_rows = db.execute(select(
-        func.date(Sale.created_at), func.count(Sale.id), func.coalesce(func.sum(Sale.grand_total), 0)
+        func.date(Sale.created_at),
+        func.count(Sale.id),
+        func.coalesce(func.sum(Sale.grand_total), 0),
     ).where(*conditions).group_by(func.date(Sale.created_at)).order_by(func.date(Sale.created_at))).all()
+
     branch_rows = db.execute(select(
         Branch.id, Branch.name, func.count(Sale.id), func.coalesce(func.sum(Sale.grand_total), 0)
     ).join(Sale, (Sale.branch_id == Branch.id) & (Sale.business_id == Branch.business_id))
      .where(*conditions).group_by(Branch.id, Branch.name).order_by(func.sum(Sale.grand_total).desc())).all()
+
     payment_rows = db.execute(select(
         SalePayment.method, func.coalesce(func.sum(SalePayment.amount), 0)
     ).join(Sale, (Sale.id == SalePayment.sale_id) & (Sale.business_id == SalePayment.business_id))
-     .where(*conditions).group_by(SalePayment.method)).all()
-    count, subtotal, tax_total, discount_total, grand_total = totals
+     .where(*conditions).group_by(SalePayment.method).order_by(func.sum(SalePayment.amount).desc())).all()
+
+    product_rows = db.execute(select(
+        SaleItem.product_id,
+        SaleItem.product_name,
+        SaleItem.sku,
+        func.coalesce(func.sum(SaleItem.quantity), 0),
+        func.count(func.distinct(SaleItem.sale_id)),
+        func.coalesce(func.sum(SaleItem.subtotal), 0),
+        func.coalesce(func.sum(SaleItem.tax_amount), 0),
+        func.coalesce(func.sum(SaleItem.line_total), 0),
+    ).where(
+        SaleItem.business_id == business_id,
+        SaleItem.sale_id.in_(matching_sales),
+    ).group_by(SaleItem.product_id, SaleItem.product_name, SaleItem.sku)
+     .order_by(func.sum(SaleItem.line_total).desc()).limit(20)).all()
+
+    category_rows = db.execute(select(
+        func.coalesce(Product.category, "Uncategorised"),
+        func.count(func.distinct(SaleItem.sale_id)),
+        func.coalesce(func.sum(SaleItem.quantity), 0),
+        func.coalesce(func.sum(SaleItem.line_total), 0),
+    ).join(SaleItem, (SaleItem.product_id == Product.id) & (SaleItem.business_id == Product.business_id))
+     .where(
+        Product.business_id == business_id,
+        SaleItem.sale_id.in_(matching_sales),
+    ).group_by(Product.category)
+     .order_by(func.sum(SaleItem.line_total).desc())).all()
+
+    employee_rows = db.execute(select(
+        User.id,
+        User.full_name,
+        func.count(Sale.id),
+        func.coalesce(func.sum(Sale.grand_total), 0),
+    ).join(Sale, (Sale.created_by == User.id))
+     .where(*conditions).group_by(User.id, User.full_name)
+     .order_by(func.sum(Sale.grand_total).desc())).all()
+
+    customer_rows = db.execute(select(
+        func.coalesce(Sale.customer_name, "Walk-in customer"),
+        func.coalesce(Sale.customer_mobile, ""),
+        func.count(Sale.id),
+        func.coalesce(func.sum(Sale.grand_total), 0),
+    ).where(*conditions).group_by(Sale.customer_name, Sale.customer_mobile)
+     .order_by(func.sum(Sale.grand_total).desc()).limit(20)).all()
+
+    count, subtotal, tax_total, discount_total, grand_total, received_total, change_total, points_earned, points_redeemed = totals
+
+    # Compare the selected date span with the immediately preceding span of equal length.
+    business = db.get(Business, business_id)
+    try:
+        local_zone = ZoneInfo(business.timezone)
+    except (AttributeError, ZoneInfoNotFoundError):
+        local_zone = ZoneInfo("Asia/Kolkata")
+    today = datetime.now(local_zone).date()
+    current_start = from_date or today
+    current_end = to_date or today
+    span_days = (current_end - current_start).days + 1
+    previous_start = current_start - timedelta(days=span_days)
+    previous_end = current_start - timedelta(days=1)
+    _, previous_conditions = sale_conditions(
+        db, business_id, user, branch_id, previous_start, previous_end
+    )
+    if product_id is not None:
+        previous_conditions.append(select(SaleItem.id).where(
+            SaleItem.business_id == business_id,
+            SaleItem.sale_id == Sale.id,
+            SaleItem.product_id == product_id,
+        ).exists())
+    if category:
+        previous_conditions.append(
+            select(SaleItem.id)
+            .join(Product, (Product.id == SaleItem.product_id) & (Product.business_id == SaleItem.business_id))
+            .where(
+                SaleItem.business_id == business_id,
+                SaleItem.sale_id == Sale.id,
+                Product.category.ilike(category.strip()),
+            ).exists()
+        )
+    if employee_id is not None:
+        previous_conditions.append(Sale.created_by == employee_id)
+    if payment_method:
+        previous_conditions.append(select(SalePayment.id).where(
+            SalePayment.business_id == business_id,
+            SalePayment.sale_id == Sale.id,
+            SalePayment.method == payment_method,
+        ).exists())
+    if customer_search:
+        previous_term = f"%{customer_search.strip()}%"
+        previous_conditions.append(
+            Sale.customer_name.ilike(previous_term)
+            | Sale.customer_mobile.ilike(previous_term)
+            | Sale.membership_card_code.ilike(previous_term)
+        )
+    previous = db.execute(select(
+        func.count(Sale.id),
+        func.coalesce(func.sum(Sale.grand_total), 0),
+    ).where(*previous_conditions)).one()
+    previous_count, previous_sales = previous
+    current_value = Decimal(grand_total)
+    previous_value = Decimal(previous_sales)
+    change_percent = (
+        str(money((current_value - previous_value) * Decimal("100") / previous_value))
+        if previous_value else None
+    )
+
     return {
+        "filters": {
+            "from_date": str(current_start),
+            "to_date": str(current_end),
+            "branch_id": str(branch_id) if branch_id else None,
+            "product_id": str(product_id) if product_id else None,
+            "category": category,
+            "employee_id": str(employee_id) if employee_id else None,
+            "payment_method": payment_method,
+            "customer_search": customer_search,
+        },
         "order_count": int(count),
         "subtotal": str(money(Decimal(subtotal))),
         "tax_total": str(money(Decimal(tax_total))),
         "discount_total": str(money(Decimal(discount_total))),
-        "gross_sales": str(money(Decimal(grand_total))),
-        "average_order_value": str(money(Decimal(grand_total) / count)) if count else "0.00",
-        "daily": [{"date": str(day), "orders": int(orders), "sales": str(money(Decimal(amount)))} for day, orders, amount in daily_rows],
-        "by_branch": [{"branch_id": str(branch_id_value), "branch_name": name, "orders": int(orders), "sales": str(money(Decimal(amount)))} for branch_id_value, name, orders, amount in branch_rows],
-        "by_payment_method": [{"method": method, "amount": str(money(Decimal(amount)))} for method, amount in payment_rows],
+        "gross_sales": str(money(current_value)),
+        "amount_received": str(money(Decimal(received_total))),
+        "change_due": str(money(Decimal(change_total))),
+        "loyalty_points_earned": int(points_earned),
+        "loyalty_points_redeemed": int(points_redeemed),
+        "average_order_value": str(money(current_value / count)) if count else "0.00",
+        "comparison": {
+            "from_date": str(previous_start),
+            "to_date": str(previous_end),
+            "order_count": int(previous_count),
+            "sales": str(money(previous_value)),
+            "sales_change_percent": change_percent,
+        },
+        "daily": [
+            {"date": str(day), "orders": int(orders), "sales": str(money(Decimal(amount)))}
+            for day, orders, amount in daily_rows
+        ],
+        "by_branch": [
+            {"branch_id": str(branch_id_value), "branch_name": name, "orders": int(orders), "sales": str(money(Decimal(amount)))}
+            for branch_id_value, name, orders, amount in branch_rows
+        ],
+        "by_payment_method": [
+            {"method": method, "amount": str(money(Decimal(amount)))}
+            for method, amount in payment_rows
+        ],
+        "by_product": [
+            {
+                "product_id": str(product_id_value),
+                "product_name": name,
+                "sku": sku,
+                "units_sold": str(quantity),
+                "orders": int(orders),
+                "subtotal": str(money(Decimal(product_subtotal))),
+                "tax": str(money(Decimal(product_tax))),
+                "sales": str(money(Decimal(product_sales))),
+            }
+            for product_id_value, name, sku, quantity, orders, product_subtotal, product_tax, product_sales in product_rows
+        ],
+        "by_category": [
+            {"category": name, "orders": int(orders), "units_sold": str(quantity), "sales": str(money(Decimal(amount)))}
+            for name, orders, quantity, amount in category_rows
+        ],
+        "by_employee": [
+            {"employee_id": str(employee_id_value), "employee_name": name, "orders": int(orders), "sales": str(money(Decimal(amount)))}
+            for employee_id_value, name, orders, amount in employee_rows
+        ],
+        "by_customer": [
+            {"customer_name": name, "customer_mobile": mobile, "orders": int(orders), "sales": str(money(Decimal(amount)))}
+            for name, mobile, orders, amount in customer_rows
+        ],
     }
