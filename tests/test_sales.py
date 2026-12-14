@@ -306,3 +306,30 @@ def test_member_card_is_not_visible_across_businesses(client):
         headers=headers(second_owner["access_token"]),
     )
     assert response.status_code == 404
+
+
+
+def test_pos_rejects_fractional_quantities_and_paise_payment_amounts(client):
+    owner = register_owner(client, "whole-units-only@example.com")
+    business_id = owner["business"]["id"]
+    token_headers = headers(owner["access_token"])
+    product_id = make_product_and_stock(client, owner, quantity="5")
+    sale_url = f"/api/v1/businesses/{business_id}/sales"
+
+    fractional_quantity = client.post(sale_url, headers=token_headers, json={
+        "branch_id": owner["first_branch"]["id"],
+        "idempotency_key": str(uuid4()),
+        "items": [{"product_id": product_id, "quantity": "1.5"}],
+        "payments": [{"method": "cash", "amount": "105"}],
+    })
+    assert fractional_quantity.status_code == 422
+    assert "whole number" in str(fractional_quantity.json()).lower()
+
+    fractional_payment = client.post(sale_url, headers=token_headers, json={
+        "branch_id": owner["first_branch"]["id"],
+        "idempotency_key": str(uuid4()),
+        "items": [{"product_id": product_id, "quantity": "1"}],
+        "payments": [{"method": "cash", "amount": "105.50"}],
+    })
+    assert fractional_payment.status_code == 422
+    assert "whole rupees" in str(fractional_payment.json()).lower()
