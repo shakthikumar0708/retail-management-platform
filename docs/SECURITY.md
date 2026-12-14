@@ -37,3 +37,14 @@ JWTs are held in JavaScript memory by the included preview, not localStorage. A 
 - [ ] Review authorization tests for every new route and background job.
 - [ ] Add dependency/container scanning, SAST, DAST and independent penetration testing.
 - [ ] Complete applicable privacy, consumer, tax and data-retention reviews before onboarding real stores.
+
+## POS / sales controls
+
+- Every sale route requires a valid access token, active business membership and the specific sales permission.
+- A cashier/manager must have an explicit active branch assignment; submitted branch IDs are checked server-side.
+- Prices and tax rates are read from the business's product records. The browser cannot supply or override unit prices.
+- Inventory rows and active product rows are locked for checkout on databases that support row-level locks. Insufficient stock is rejected. Sale, invoice snapshots, tender records, audit event and inventory decrement are committed together.
+- A unique business-scoped idempotency key and request fingerprint stop duplicate sales from retrying the same checkout.
+- Invoice item snapshots preserve product name, SKU, price and tax at the time of sale.
+- No payment gateway is connected. Cash/UPI/card values are recorded as cashier-entered tender methods; do not use them as proof of external settlement.
+- Receipts are printable but are not configured as validated GST tax invoices. Business GSTIN, seller address, HSN/SAC, place-of-supply and invoice compliance details must be configured and professionally reviewed before launch.
