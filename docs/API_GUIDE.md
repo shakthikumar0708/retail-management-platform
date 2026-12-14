@@ -152,8 +152,8 @@ The sale response includes `subtotal`, `tax_total`, `discount_amount`, `grand_to
 ## Persistent login session
 
 - Successful registration, login and invitation acceptance set a refresh cookie named retailos_refresh.
-- The cookie is HttpOnly, SameSite=Lax, Secure in production, scoped to /api/v1/auth, and defaults to a 30-day rolling lifetime.
-- POST /api/v1/auth/refresh rotates the cookie value and returns a fresh short-lived access token. Only a hash of each refresh token is stored.
+- The cookie is HttpOnly, SameSite=Lax, Secure in production, scoped to /api/v1/auth, and has a 30-day absolute server-side lifetime from login. Silent refresh does not extend the maximum session lifetime.
+- POST /api/v1/auth/refresh rotates the cookie value and returns a fresh short-lived access token. Only a hash of each refresh token is stored. If the browser supplies an Origin header, it must match a configured CORS origin.
 - POST /api/v1/auth/logout revokes all active sessions for the account and increments the user token version.
 - The browser restores the session after page reload using the refresh cookie. The access token is kept in memory only.
 
