@@ -188,18 +188,13 @@ Business creation and login-account provisioning are controlled centrally. Publi
 
 ### Provision the first Master Admin
 
-After configuring the database and running migrations:
+After the Docker stack is running and Alembic migrations have completed, run this from the repository root in PowerShell (replace the email and name with your own values):
 
-```bash
-cd backend
-alembic upgrade head
-export MASTER_ADMIN_EMAIL="admin@example.com"
-export MASTER_ADMIN_NAME="Platform Administrator"
-export MASTER_ADMIN_PASSWORD="<use-a-unique-password-of-at-least-16-characters>"
-python -m scripts.create_master_admin
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml exec api python -m scripts.create_master_admin --email "admin@example.com" --name "Platform Administrator"
 ```
 
-Set `MASTER_ADMIN_MOBILE` optionally. The bootstrap script creates the login user and grants platform-admin status. There is no public Master Admin registration endpoint. Keep the bootstrap password in a secret manager and do not commit it to the repository.
+The command prompts for the password twice without displaying it. Use a unique password of at least 16 characters. An optional mobile number can be supplied with `--mobile`. The script refuses to promote an existing ordinary user account. There is no public Master Admin registration endpoint.
 
 ### Master Admin capabilities
 
