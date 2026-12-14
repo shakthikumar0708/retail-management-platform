@@ -477,19 +477,19 @@ def test_duplicate_customer_mobile_is_blocked_and_search_finds_existing_member(c
     first = client.post(
         f"/api/v1/businesses/{business_id}/customers",
         headers=headers,
-        json={"full_name": "Alex Customer", "mobile": "7654321"},
+        json={"full_name": "Alex Customer", "mobile": "9876543210"},
     )
     assert first.status_code == 201, first.text
     card_code = first.json()["card_code"]
     duplicate = client.post(
         f"/api/v1/businesses/{business_id}/customers",
         headers=headers,
-        json={"full_name": "Alex Customer", "mobile": "+91 7654321"},
+        json={"full_name": "Alex Customer", "mobile": "+91 98765 43210"},
     )
     assert duplicate.status_code == 409
     assert card_code in duplicate.json()["detail"]
     found = client.get(
-        f"/api/v1/businesses/{business_id}/customers?search=7654321",
+        f"/api/v1/businesses/{business_id}/customers?search=9876543210",
         headers=headers,
     )
     assert found.status_code == 200
