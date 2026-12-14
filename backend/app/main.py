@@ -514,3 +514,5 @@ def dashboard_summary():
 
 from .sales import router as sales_router
 app.include_router(sales_router)
+from .customers import router as customers_router
+app.include_router(customers_router)
