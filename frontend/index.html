@@ -131,12 +131,15 @@
               <div class="summary-line"><span>Subtotal</span><strong id="pos-subtotal">₹0.00</strong></div>
               <div class="summary-line"><span>Tax</span><strong id="pos-tax">₹0.00</strong></div>
               <div id="pos-loyalty-discount-row" class="summary-line summary-discount hidden"><span>Membership discount</span><strong id="pos-loyalty-discount">−₹0.00</strong></div>
-              <div class="summary-total"><span>Total amount</span><strong id="pos-grand-total">₹0.00</strong></div>
+              <div id="pos-round-off-row" class="summary-line summary-round-off hidden"><span>Round off</span><strong id="pos-round-off">₹0.00</strong></div>
+              <div class="summary-total"><span>Amount to pay</span><strong id="pos-grand-total">₹0.00</strong></div>
 
               <div class="summary-member">
-                <label>Customer membership card<input id="pos-membership-card" maxlength="24" autocomplete="off" placeholder="Scan or enter card number"></label>
-                <div class="summary-member-actions"><button id="pos-lookup-member" class="summary-small-btn" type="button">Find card</button><button id="pos-clear-member" class="summary-clear-btn" type="button">Clear</button></div>
+                <label>Find customer<input id="pos-membership-card" maxlength="100" autocomplete="off" placeholder="Search name, mobile or membership card"></label>
+                <div id="pos-member-suggestions" class="member-suggestions hidden" role="listbox" aria-label="Matching customers"></div>
+                <div class="summary-member-actions"><button id="pos-lookup-member" class="summary-small-btn" type="button">Search customer</button><button id="pos-clear-member" class="summary-clear-btn" type="button">Clear</button></div>
                 <div id="pos-member-info" class="member-info hidden" aria-live="polite"></div>
+                <div id="pos-points-earning-preview" class="points-earning-preview hidden"></div>
                 <div class="summary-customer-fields">
                   <label>Customer name<input id="pos-customer-name" maxlength="120" autocomplete="off" placeholder="Optional"></label>
                   <label>Mobile number<input id="pos-customer-mobile" type="tel" maxlength="20" autocomplete="off" placeholder="+91…"></label>
