@@ -37,9 +37,46 @@ function setSession(token, user) {
   currentUser = user;
 }
 
+const WORKSPACE_PAGES = {
+  "pos": { title: "Sales & POS", breadcrumb: "WORKSPACE / SALES & POS" },
+  "sales-history": { title: "Sales History", breadcrumb: "WORKSPACE / TRANSACTIONS / SALES HISTORY" },
+  "reports": { title: "Sales Reports", breadcrumb: "WORKSPACE / REPORTS" },
+  "catalogue": { title: "Products", breadcrumb: "WORKSPACE / CATALOGUE / PRODUCTS" },
+  "inventory": { title: "Inventory", breadcrumb: "WORKSPACE / STOCK CONTROL / INVENTORY" },
+  "branches": { title: "Branches", breadcrumb: "WORKSPACE / STORE NETWORK / BRANCHES" },
+  "team": { title: "Team Access", breadcrumb: "WORKSPACE / PEOPLE / TEAM ACCESS" }
+};
+
+function activateWorkspacePage() {
+  const pageId = window.location.hash.replace(/^#/, "");
+  const activePage = WORKSPACE_PAGES[pageId] ? pageId : "pos";
+  if (window.location.hash !== "#" + activePage) {
+    window.location.hash = activePage;
+  }
+
+  document.querySelectorAll(".main-panel > .section").forEach(section => {
+    section.classList.toggle("hidden", section.id !== activePage);
+  });
+
+  document.querySelectorAll(".sidebar nav a").forEach(link => {
+    const isActive = link.getAttribute("href") === "#" + activePage;
+    link.classList.toggle("active", isActive);
+    if (isActive) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+
+  const page = WORKSPACE_PAGES[activePage];
+  $("#page-title").textContent = page.title;
+  $("#page-breadcrumb").textContent = page.breadcrumb;
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener("hashchange", activateWorkspacePage);
+
 function showWorkspace() {
   authScreen.classList.add("hidden");
   workspace.classList.remove("hidden");
+  activateWorkspacePage();
 }
 
 function showAuth() {
