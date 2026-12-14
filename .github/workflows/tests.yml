@@ -27,4 +27,4 @@ jobs:
           DATABASE_URL: sqlite:///./migration-check.db
         run: alembic upgrade head
       - name: Check frontend JavaScript syntax
-        run: node --check frontend/app.js && node --check frontend/pos.js
+        run: node --check frontend/app.js && node --check frontend/pos.js && node --check frontend/customers.js
