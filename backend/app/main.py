@@ -699,7 +699,7 @@ def update_member_status(business_id: uuid.UUID, membership_id: uuid.UUID, paylo
     ))
     if member is None:
         raise HTTPException(status_code=404, detail="Member not found.")
-    if member.role == "owner":
+    if member.role in {"owner", "admin"}:
         raise HTTPException(status_code=403, detail="Owner access cannot be changed through this endpoint.")
     member.status = "active" if payload.active else "revoked"
     audit(db, business_id, user.id, "member.status_changed", "membership", member.id, metadata={"status": member.status})
@@ -740,7 +740,7 @@ def list_products(
 ):
     membership = membership_or_404(db, user, business_id)
     require_permission(membership, "products:read")
-    if include_inactive and membership.role != "owner":
+    if include_inactive and membership.role not in {"owner", "admin"}:
         raise HTTPException(status_code=403, detail="Only the owner can view inactive catalogue items.")
     query = select(Product).where(Product.business_id == business_id)
     if not include_inactive:
@@ -834,7 +834,7 @@ def list_inventory(business_id: uuid.UUID, db: Db, user: CurrentUser, branch_id:
 def report_access_check(business_id: uuid.UUID, db: Db, user: CurrentUser):
     membership = membership_or_404(db, user, business_id)
     require_permission(membership, "reports:read")
-    return {"role": membership.role, "branch_scope": "all" if membership.role == "owner" else [str(x) for x in scoped_branch_ids(db, membership)]}
+    return {"role": membership.role, "branch_scope": "all" if membership.role in {"owner", "admin"} else [str(x) for x in scoped_branch_ids(db, membership)]}
 
 
 @app.get("/api/v1/dashboard/summary", tags=["dashboard"])
