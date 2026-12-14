@@ -239,7 +239,7 @@ def test_existing_account_must_prove_password_to_accept_invitation(client):
     owner = create_owner(client, "inviting-owner@example.com")
     business_id = owner["business"]["id"]
     invite = client.post(
-        f"/api/v1/businesses/{business_id}/members/invitations",
+        f"/api/v1/master/businesses/{business_id}/invitations",
         headers=auth(owner["access_token"]),
         json={
             "email": "existing-user@example.com",
@@ -326,7 +326,7 @@ def test_branch_login_is_locked_to_one_store_while_owner_login_sees_all(client):
     second_branch_id = second.json()["id"]
 
     invite = client.post(
-        f"/api/v1/businesses/{business_id}/members/invitations",
+        f"/api/v1/master/businesses/{business_id}/invitations",
         headers=auth(owner["master_token"]),
         json={
             "email": "single-branch-manager@example.com",
@@ -443,7 +443,7 @@ def test_removed_branch_assignment_revokes_existing_branch_token_reads(client):
     assert stock.status_code == 200, stock.text
 
     invitation = client.post(
-        f"/api/v1/businesses/{business_id}/members/invitations",
+        f"/api/v1/master/businesses/{business_id}/invitations",
         headers=auth(owner["master_token"]),
         json={
             "email": "branch-revocation-manager@example.com",
@@ -700,7 +700,7 @@ def test_master_admin_creates_business_owner_and_assigns_hierarchy(client):
 
     # Business users cannot provision new accounts or create new businesses.
     business_headers = auth(owner.json()["access_token"])
-    forbidden = client.post(f"/api/v1/businesses/{business_id}/members/invitations", headers=business_headers, json={
+    forbidden = client.post(f"/api/v1/master/businesses/{business_id}/invitations", headers=business_headers, json={
         "email": "not-allowed@example.com", "role": "cashier", "branch_ids": [branch_id],
     })
     assert forbidden.status_code == 403
