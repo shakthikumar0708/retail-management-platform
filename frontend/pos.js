@@ -434,9 +434,3 @@ $("#pos-checkout").addEventListener("click", completePosSale);
 $("#sales-refresh").addEventListener("click", loadSalesHistory);
 $("#reports-refresh").addEventListener("click", loadSalesReport);
 $("#pos-print-receipt").addEventListener("click", () => window.print());
-document.querySelectorAll(".sidebar nav a").forEach(link => {
-  link.addEventListener("click", () => {
-    document.querySelectorAll(".sidebar nav a").forEach(item => item.classList.remove("active"));
-    link.classList.add("active");
-  });
-});
