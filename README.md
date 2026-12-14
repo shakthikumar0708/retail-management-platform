@@ -152,3 +152,10 @@ The POS amount-received field represents the amount handed over by the customer.
 - Optional setting: REFRESH_SESSION_TTL_DAYS=30 (allowed range 1–90). Access token lifetime remains controlled by ACCESS_TOKEN_TTL_MINUTES.
 - The cookie-based refresh endpoint also rejects a supplied Origin header unless it matches the configured CORS origin.
 - The API container runs as an unprivileged numeric user rather than root.
+## Workspace interface
+
+- The POS workspace uses a terminal-style layout with a barcode/SKU/product search field, itemized shopping cart, tax column, customer membership lookup, cash/change calculation and prominent checkout summary.
+- The POS search accepts scanner/keyboard input. Press Enter after a barcode or exact SKU/product name to add the matching product; ambiguous matches remain in the result list for selection.
+- The owner/manager Overview page is populated from authenticated sales, inventory and report APIs. It includes sales/order/average order/low-stock KPIs, daily sales, branch performance, recent transactions and tender summaries.
+- On phones, the sidebar becomes a horizontally scrollable bottom navigation and POS checkout panels stack vertically. Tables remain horizontally scrollable where their columns need more width.
+- Overview values are live API results for the selected business and the user's allowed branches. The dashboard does not use the old sample figures.
