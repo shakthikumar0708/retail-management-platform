@@ -229,43 +229,42 @@ def login(request: Request, payload: LoginRequest, db: Db, response: Response):
     if user is None or not password_ok or user.status != "active":
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
 
-    owner_access = False
+    # Resolve the account's access scope from trusted database assignments.
+    # Owners enter the business-wide workspace; branch staff enter their sole assigned store.
+    owner_membership = db.scalar(select(BusinessMembership.id).where(
+        BusinessMembership.user_id == user.id,
+        BusinessMembership.role == "owner",
+        BusinessMembership.status == "active",
+    ))
+    owner_access = owner_membership is not None
     scoped_business_id = None
     scoped_branch_id = None
 
-    if payload.branch_id is not None:
-        branch = db.get(Branch, payload.branch_id)
-        membership = None
-        if branch is not None and branch.status == "active":
-            membership = db.scalar(select(BusinessMembership).where(
-                BusinessMembership.business_id == branch.business_id,
-                BusinessMembership.user_id == user.id,
-                BusinessMembership.status == "active",
-            ))
-        if membership is None:
-            raise HTTPException(status_code=401, detail="Email, password or branch ID is incorrect.")
-        if membership.role == "owner":
-            # Owner credentials always retain owner-wide access, even if a branch ID is entered.
-            owner_access = True
-        else:
-            branch_access = db.get(UserBranchAccess, (membership.business_id, membership.id, branch.id))
-            if branch_access is None:
-                raise HTTPException(status_code=401, detail="Email, password or branch ID is incorrect.")
-            scoped_business_id = branch.business_id
-            scoped_branch_id = branch.id
-    else:
-        has_owner_membership = db.scalar(select(BusinessMembership.id).where(
+    if not owner_access:
+        memberships = db.scalars(select(BusinessMembership).where(
             BusinessMembership.user_id == user.id,
-            BusinessMembership.role == "owner",
             BusinessMembership.status == "active",
-        ))
-        if has_owner_membership:
-            owner_access = True
-        else:
+        )).all()
+        assigned = []
+        for membership in memberships:
+            rows = db.execute(
+                select(UserBranchAccess.business_id, UserBranchAccess.branch_id)
+                .join(Branch, Branch.id == UserBranchAccess.branch_id)
+                .where(
+                    UserBranchAccess.business_id == membership.business_id,
+                    UserBranchAccess.membership_id == membership.id,
+                    Branch.status == "active",
+                )
+            ).all()
+            assigned.extend((business_id, branch_id) for business_id, branch_id in rows)
+
+        # Do not guess when an account has access to more than one store.
+        if len(assigned) != 1:
             raise HTTPException(
-                status_code=422,
-                detail="Branch ID is required for manager and cashier sign-in. Ask the business owner for your assigned branch ID.",
+                status_code=403,
+                detail="This account must have exactly one active store assignment for direct sign-in. Contact the Master Admin.",
             )
+        scoped_business_id, scoped_branch_id = assigned[0]
 
     session_payload = issue_auth_session(
         db, response, user,
