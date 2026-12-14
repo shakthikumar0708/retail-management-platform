@@ -181,10 +181,10 @@ function showAuth() {
 
 function setRoleVisibility() {
   document.querySelectorAll(".owner-only").forEach(el => el.classList.toggle("hidden", !["owner", "admin"].includes(activeRole)));
-  document.querySelectorAll(".manager-only").forEach(el => el.classList.toggle("hidden", !["owner", "manager"].includes(activeRole)));
-  document.querySelectorAll(".sales-writer").forEach(el => el.classList.toggle("hidden", !["owner", "manager", "cashier"].includes(activeRole)));
-  document.querySelectorAll(".reports-authorized, .reports-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "manager"].includes(activeRole)));
-  document.querySelectorAll(".customers-authorized, .customers-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "manager", "cashier"].includes(activeRole)));
+  document.querySelectorAll(".manager-only").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager"].includes(activeRole)));
+  document.querySelectorAll(".sales-writer").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager", "cashier"].includes(activeRole)));
+  document.querySelectorAll(".reports-authorized, .reports-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager"].includes(activeRole)));
+  document.querySelectorAll(".customers-authorized, .customers-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager", "cashier"].includes(activeRole)));
 }
 
 async function loadWorkspace() {
