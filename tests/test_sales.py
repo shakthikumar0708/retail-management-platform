@@ -241,7 +241,7 @@ def test_membership_card_points_redemption_and_cash_change(client):
     product_id = make_product_and_stock(client, owner, quantity="200")
     sale_url = f"/api/v1/businesses/{business_id}/sales"
 
-    # Earn 1 point per ₹100 paid: ₹10,500 earns 105 points.
+    # Earn 2% of the rounded paid bill: ₹10,500 earns 210 points.
     first_sale = client.post(sale_url, headers=token_headers, json={
         "branch_id": owner["first_branch"]["id"],
         "idempotency_key": str(uuid4()),
@@ -254,8 +254,8 @@ def test_membership_card_points_redemption_and_cash_change(client):
     assert first["grand_total"] == "10500.00"
     assert first["amount_received"] == "10510.00"
     assert first["change_due"] == "10.00"
-    assert first["loyalty_points_earned"] == 105
-    assert first["customer_points_balance"] == 105
+    assert first["loyalty_points_earned"] == 210
+    assert first["customer_points_balance"] == 210
     assert first["payments"][0]["amount"] == "10500.00"
     assert first["payments"][0]["tendered_amount"] == "10510.00"
 
@@ -275,17 +275,17 @@ def test_membership_card_points_redemption_and_cash_change(client):
     assert second["discount_amount"] == "10.00"
     assert second["grand_total"] == "95.00"
     assert second["loyalty_points_redeemed"] == 100
-    assert second["loyalty_points_earned"] == 0
+    assert second["loyalty_points_earned"] == 2
     assert second["amount_received"] == "100.00"
     assert second["change_due"] == "5.00"
-    assert second["customer_points_balance"] == 5
+    assert second["customer_points_balance"] == 112
 
     refreshed = client.get(
         f"/api/v1/businesses/{business_id}/customers/card/{customer['card_code']}",
         headers=token_headers,
     )
     assert refreshed.status_code == 200
-    assert refreshed.json()["points_balance"] == 5
+    assert refreshed.json()["points_balance"] == 112
 
 
 def test_member_card_is_not_visible_across_businesses(client):
