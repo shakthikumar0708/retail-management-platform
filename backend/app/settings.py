@@ -15,6 +15,7 @@ class Settings:
     jwt_issuer: str = os.getenv("JWT_ISSUER", "retail-management-platform")
     jwt_audience: str = os.getenv("JWT_AUDIENCE", "retail-management-platform-api")
     access_token_ttl_minutes: int = int(os.getenv("ACCESS_TOKEN_TTL_MINUTES", "20"))
+    refresh_session_ttl_days: int = int(os.getenv("REFRESH_SESSION_TTL_DAYS", "30"))
     cors_origins: tuple[str, ...] = tuple(
         item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:8080").split(",") if item.strip()
     )
@@ -29,6 +30,8 @@ class Settings:
             raise RuntimeError("JWT_SECRET_KEY must be at least 64 hexadecimal characters from a cryptographically secure random generator.")
         if not 1 <= self.access_token_ttl_minutes <= 60:
             raise RuntimeError("ACCESS_TOKEN_TTL_MINUTES must be between 1 and 60.")
+        if not 1 <= self.refresh_session_ttl_days <= 90:
+            raise RuntimeError("REFRESH_SESSION_TTL_DAYS must be between 1 and 90.")
         if self.app_env == "production":
             if self.database_url.startswith("sqlite"):
                 raise RuntimeError("SQLite is not permitted in production. Configure PostgreSQL.")
