@@ -94,3 +94,23 @@ class InventoryUpsert(StrictModel):
     product_id: UUID
     quantity: Decimal = Field(ge=0, max_digits=14, decimal_places=3)
     reorder_level: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=3)
+
+
+class SaleItemInput(StrictModel):
+    product_id: UUID
+    quantity: Decimal = Field(gt=0, max_digits=14, decimal_places=3)
+
+
+class SalePaymentInput(StrictModel):
+    method: Literal["cash", "upi", "card"]
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    reference: str | None = Field(default=None, max_length=120)
+
+
+class SaleCreate(StrictModel):
+    branch_id: UUID
+    idempotency_key: UUID
+    items: list[SaleItemInput] = Field(min_length=1, max_length=100)
+    payments: list[SalePaymentInput] = Field(min_length=1, max_length=3)
+    customer_name: str | None = Field(default=None, min_length=2, max_length=120)
+    customer_mobile: str | None = Field(default=None, min_length=7, max_length=20)
