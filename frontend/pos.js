@@ -32,7 +32,7 @@ function newPosTransactionState() {
     customerMobile: "",
     redeemPoints: 0,
     paymentMethod: "cash",
-    paymentAmount: "0.00",
+    paymentAmount: "0",
     paymentReference: "",
     createdAt: Date.now(),
   };
@@ -114,7 +114,7 @@ function resetPosFieldsForTransaction(tx) {
   $("#pos-redeem-points").disabled = !tx.member;
   $("#pos-redeem-points").max = String(tx.member?.points_balance || 0);
   $("#pos-payment-method").value = tx.paymentMethod || "cash";
-  $("#pos-payment-amount").value = tx.paymentAmount || "0.00";
+  $("#pos-payment-amount").value = tx.paymentAmount || "0";
   $("#pos-payment-reference").value = tx.paymentReference || "";
   $("#pos-member-suggestions").classList.add("hidden");
   $("#pos-member-suggestions").replaceChildren();
@@ -371,15 +371,23 @@ function updatePosCart() {
       const qtyCell = document.createElement("td");
       const qty = document.createElement("input");
       qty.type = "number";
-      qty.min = "0.001";
-      qty.step = "0.001";
+      qty.min = "1";
+      qty.step = "1";
+      qty.inputMode = "numeric";
       qty.max = String(posStockFor(productId));
       qty.value = String(quantity);
       qty.className = "cart-quantity";
       qty.setAttribute("aria-label", "Quantity for " + product.name);
       qty.addEventListener("change", () => {
         const next = Number(qty.value);
-        if (!Number.isFinite(next) || next <= 0) {
+        if (!Number.isFinite(next) || next < 0) {
+          qty.value = String(quantity);
+          return;
+        } else if (!Number.isInteger(next)) {
+          qty.value = String(quantity);
+          posMessage("#pos-message", "Enter whole product quantities only (1, 2, 3…). Decimals are not allowed.", "error");
+          return;
+        } else if (next === 0) {
           posCart.delete(productId);
         } else if (next > posStockFor(productId)) {
           qty.value = String(quantity);
@@ -442,7 +450,7 @@ function updatePosCart() {
   } else {
     $("#pos-points-hint").textContent = "Find a membership card to use points. 100 points = ₹10 off.";
   }
-  $("#pos-payment-amount").value = totals.total.toFixed(2);
+  $("#pos-payment-amount").value = String(totals.total);
   updatePaymentSummary();
   saveActivePosTransaction();
 }
@@ -469,7 +477,7 @@ function updatePaymentSummary() {
   const pointsValid = totals.redeemPoints === 0 || (
     posMember && totals.redeemPoints <= posMember.points_balance && totals.discount < totals.beforeDiscount
   );
-  const paymentValid = received >= total && (method === "cash" || received === total);
+  const paymentValid = Number.isInteger(received) && received >= total && (method === "cash" || received === total);
   const roleValid = ["owner", "manager", "cashier"].includes(activeRole);
   $("#pos-checkout").disabled = !stockValid || !pointsValid || !paymentValid || total <= 0 || !roleValid;
   saveActivePosTransaction();
@@ -599,7 +607,7 @@ window.resetPosForBusiness = function() {
   resetPosFieldsForTransaction(activePosTransaction());
   $("#pos-payment-reference").value = "";
   $("#pos-payment-method").value = "cash";
-  $("#pos-payment-amount").value = "0.00";
+  $("#pos-payment-amount").value = "0";
   $("#pos-product-search").value = "";
   renderPosProducts();
   updatePosCart();
@@ -638,8 +646,12 @@ function newPosIdempotencyKey() {
 async function completePosSale() {
   if (!activeBusiness || !posCart.size) return;
   const totals = currentPosTotals();
-  const paymentAmount = posRound(Number($("#pos-payment-amount").value || 0));
+  const paymentAmount = Number($("#pos-payment-amount").value || 0);
   const paymentMethod = $("#pos-payment-method").value;
+  if (!Number.isInteger(paymentAmount) || paymentAmount < 0) {
+    posMessage("#pos-message", "Enter the amount received in whole rupees. Paise/decimal values are not accepted.", "error");
+    return;
+  }
   if (paymentAmount < totals.total) {
     posMessage("#pos-message", "Amount received is less than the bill. Balance due: " + rupees(totals.total - paymentAmount), "error");
     return;
@@ -656,7 +668,7 @@ async function completePosSale() {
   const payload = {
     branch_id: branchId,
     idempotency_key: posCheckoutKey || newPosIdempotencyKey(),
-    items: Array.from(posCart.entries()).map(([product_id, quantity]) => ({ product_id, quantity: Number(quantity.toFixed(3)) })),
+    items: Array.from(posCart.entries()).map(([product_id, quantity]) => ({ product_id, quantity: Number(quantity) })),
     payments: [{
       method: paymentMethod,
       amount: paymentAmount.toFixed(2),
@@ -716,7 +728,7 @@ function renderReceipt(sale) {
   const body = document.createElement("tbody");
   sale.items.forEach(item => {
     const row = document.createElement("tr");
-    [item.product_name, item.quantity, rupees(item.unit_price), rupees(item.tax_amount), rupees(item.line_total)].forEach(value => {
+    [item.product_name, String(Number(item.quantity)), rupees(item.unit_price), rupees(item.tax_amount), rupees(item.line_total)].forEach(value => {
       const cell = document.createElement("td"); cell.textContent = value; row.append(cell);
     });
     body.append(row);
