@@ -171,11 +171,18 @@ class Sale(Base):
     invoice_number: Mapped[str] = mapped_column(String(40), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(36), nullable=False)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    customer_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("customers.id"))
+    membership_card_code: Mapped[str | None] = mapped_column(String(24))
     customer_name: Mapped[str | None] = mapped_column(String(120))
     customer_mobile: Mapped[str | None] = mapped_column(String(20))
     subtotal: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
     tax_total: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    discount_amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False, default=0, server_default="0")
+    loyalty_points_redeemed: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
+    loyalty_points_earned: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
     grand_total: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    amount_received: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False, default=0, server_default="0")
+    change_due: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False, default=0, server_default="0")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="paid")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
@@ -217,5 +224,47 @@ class SalePayment(Base):
     sale_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     method: Mapped[str] = mapped_column(String(12), nullable=False)
     amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    tendered_amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False, default=0, server_default="0")
     reference: Mapped[str | None] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+    __table_args__ = (
+        UniqueConstraint("business_id", "id", name="uq_customer_business_id"),
+        UniqueConstraint("business_id", "card_code", name="uq_customer_business_card"),
+        CheckConstraint("points_balance >= 0", name="ck_customer_points_nonnegative"),
+        CheckConstraint("status IN ('active','blocked')", name="ck_customer_status"),
+        Index("ix_customers_business_name", "business_id", "full_name"),
+        Index("ix_customers_business_mobile", "business_id", "mobile"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("businesses.id"), nullable=False)
+    card_code: Mapped[str] = mapped_column(String(24), nullable=False)
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    mobile: Mapped[str] = mapped_column(String(20), nullable=False)
+    points_balance: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", server_default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class CustomerPointsLedger(Base):
+    __tablename__ = "customer_points_ledger"
+    __table_args__ = (
+        ForeignKeyConstraint(["business_id", "customer_id"], ["customers.business_id", "customers.id"], ondelete="CASCADE"),
+        ForeignKeyConstraint(["business_id", "sale_id"], ["sales.business_id", "sales.id"], ondelete="SET NULL"),
+        CheckConstraint("points_delta <> 0", name="ck_points_ledger_delta_nonzero"),
+        CheckConstraint("entry_type IN ('earn','redeem','gift_redeem','adjustment')", name="ck_points_ledger_type"),
+        Index("ix_points_ledger_customer_created", "business_id", "customer_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    customer_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    sale_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    entry_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    points_delta: Mapped[int] = mapped_column(nullable=False)
+    description: Mapped[str] = mapped_column(String(240), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
