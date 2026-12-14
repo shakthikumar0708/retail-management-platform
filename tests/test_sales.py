@@ -151,7 +151,7 @@ def test_pos_rejects_insufficient_stock_and_payment_mismatch_without_writes(clie
         "payments": [{"method": "cash", "amount": "50.00"}],
     })
     assert mismatch.status_code == 422
-    assert "Payment total" in mismatch.json()["detail"]
+    assert "Balance due: 55.00" in mismatch.json()["detail"]
 
     inventory = client.get(
         f"/api/v1/businesses/{business_id}/inventory",
