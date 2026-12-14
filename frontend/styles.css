@@ -901,5 +901,5 @@ footer { padding: 25px 0 10px; color: #9aa6b7; text-align: center; font-size: 10
   #receipt-view .receipt-drafts-note,
   #receipt-view #receipt-status,
   #receipt-view #pos-print-receipt { display: none !important; }
-  #receipt-view .pos-receipt { position: static; width: 100%; max-width: none; padding: 0; border: 0; box-shadow: none; }
+  #receipt-view .pos-receipt { position: static !important; inset: auto !important; width: 100%; max-width: none; padding: 0; border: 0; box-shadow: none; }
 }
