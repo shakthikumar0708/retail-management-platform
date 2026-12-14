@@ -104,12 +104,19 @@ def upgrade() -> None:
 
     # All existing rows are populated; keep the column nullable at the database
     # level for SQLite migration compatibility. The application always supplies it.
-    op.create_index(
-        "uq_customer_business_mobile_normalized",
-        "customers",
-        ["business_id", "mobile_normalized"],
-        unique=True,
-    )
+    inspector = sa.inspect(bind)
+    index_names = {item["name"] for item in inspector.get_indexes("customers")}
+    constraint_names = {item.get("name") for item in inspector.get_unique_constraints("customers")}
+    if (
+        "uq_customer_business_mobile_normalized" not in index_names
+        and "uq_customer_business_mobile_normalized" not in constraint_names
+    ):
+        op.create_index(
+            "uq_customer_business_mobile_normalized",
+            "customers",
+            ["business_id", "mobile_normalized"],
+            unique=True,
+        )
 
 
 def downgrade() -> None:
