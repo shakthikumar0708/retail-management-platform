@@ -33,7 +33,9 @@ def get_current_user(
         token_version = int(claims["ver"])
         scope_business_id = uuid.UUID(claims["business_id"]) if claims.get("business_id") else None
         scope_branch_id = uuid.UUID(claims["branch_id"]) if claims.get("branch_id") else None
-        owner_access = bool(claims.get("owner_access", False))
+        owner_access = claims["owner_access"]
+        if not isinstance(owner_access, bool):
+            raise ValueError("Invalid owner access claim.")
         if owner_access and (scope_business_id is not None or scope_branch_id is not None):
             raise ValueError("Invalid owner scope.")
         if not owner_access and (scope_business_id is None) != (scope_branch_id is None):
@@ -112,7 +114,19 @@ def scoped_branch_ids(db: Session, membership: BusinessMembership) -> list[uuid.
         if active_business_id is not None and active_business_id != membership.business_id:
             return []
         if active_branch_id is not None:
-            return [active_branch_id]
+            # Re-check assignment on every read. A token must not preserve branch access
+            # after an owner removes the employee's branch assignment.
+            assigned_branch = db.scalar(select(UserBranchAccess.branch_id).join(
+                Branch,
+                (Branch.id == UserBranchAccess.branch_id)
+                & (Branch.business_id == UserBranchAccess.business_id),
+            ).where(
+                UserBranchAccess.business_id == membership.business_id,
+                UserBranchAccess.membership_id == membership.id,
+                UserBranchAccess.branch_id == active_branch_id,
+                Branch.status == "active",
+            ))
+            return [active_branch_id] if assigned_branch is not None else []
 
     if membership.role == "owner":
         return None
