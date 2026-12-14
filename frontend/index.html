@@ -63,39 +63,55 @@
 
       <section id="overview" class="section dashboard-section reports-authorized">
         <div class="section-heading dashboard-heading">
-          <div><p class="eyebrow">BUSINESS OVERVIEW</p><h2>Good business starts with a clear view.</h2><p class="muted">Live sales and stock information for the selected business and accessible branches.</p></div>
+          <div><p class="eyebrow">BUSINESS PERFORMANCE</p><h2>Business dashboard</h2><p class="muted">Live sales, product, customer and stock analytics for your permitted stores.</p></div>
           <div class="dashboard-filters">
-            <label>Period<select id="dashboard-period"><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
-            <label>Branch<select id="dashboard-branch"><option value="">All accessible branches</option></select></label>
+            <label>Period<select id="dashboard-period"><option value="today">Today</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select></label>
+            <label>Store<select id="dashboard-branch"><option value="">All accessible stores</option></select></label>
+            <label>Category<select id="dashboard-category"><option value="">All categories</option></select></label>
+            <label>Product<select id="dashboard-product"><option value="">All products</option></select></label>
             <button id="dashboard-refresh" class="secondary" type="button">↻ Refresh</button>
           </div>
         </div>
         <div class="dashboard-kpis">
-          <article class="dashboard-kpi"><span class="kpi-icon kpi-blue">₹</span><div><small>Sales</small><strong id="dashboard-sales">₹0.00</strong><span id="dashboard-sales-caption">For selected period</span></div></article>
+          <article class="dashboard-kpi"><span class="kpi-icon kpi-blue">₹</span><div><small>Sales total</small><strong id="dashboard-sales">₹0.00</strong><span id="dashboard-sales-caption">For selected period</span><b id="dashboard-sales-change" class="dashboard-change">Compare with previous period</b></div></article>
           <article class="dashboard-kpi"><span class="kpi-icon kpi-green">▣</span><div><small>Orders</small><strong id="dashboard-orders">0</strong><span>Completed transactions</span></div></article>
           <article class="dashboard-kpi"><span class="kpi-icon kpi-violet">↗</span><div><small>Average order</small><strong id="dashboard-average">₹0.00</strong><span>Average bill value</span></div></article>
           <article class="dashboard-kpi"><span class="kpi-icon kpi-orange">!</span><div><small>Low stock</small><strong id="dashboard-low-stock">0</strong><span>Items at or below reorder level</span></div></article>
         </div>
         <div class="dashboard-main-grid">
           <section class="panel dashboard-chart-panel">
-            <div class="panel-heading"><div><h3>Sales overview</h3><p class="muted">Sales by day for the selected period</p></div><span class="live-tag">● LIVE DATA</span></div>
+            <div class="panel-heading"><div><h3>Sales trend</h3><p class="muted">Daily completed sales · hover a bar for detail</p></div><span class="live-tag">● LIVE DATA</span></div>
             <div id="dashboard-chart" class="dashboard-chart"><p class="empty">Sales will appear here after your first transaction.</p></div>
           </section>
           <section class="panel dashboard-branch-panel">
-            <div class="panel-heading"><div><h3>Branch performance</h3><p class="muted">Sales grouped by store</p></div></div>
+            <div class="panel-heading"><div><h3>Store performance</h3><p class="muted">Compare revenue and orders by branch</p></div></div>
             <div id="dashboard-branches" class="dashboard-branch-list"><p class="empty">No branch sales yet.</p></div>
+          </section>
+        </div>
+        <div class="dashboard-analysis-grid">
+          <section class="panel">
+            <div class="panel-heading"><div><h3>Sales by category</h3><p class="muted">Category contribution to sales</p></div></div>
+            <div id="dashboard-categories" class="dashboard-metric-list"><p class="empty">No category sales yet.</p></div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><h3>Top-selling products</h3><p class="muted">Ranked by revenue and units sold</p></div></div>
+            <div id="dashboard-products" class="dashboard-metric-list"><p class="empty">No product sales yet.</p></div>
           </section>
         </div>
         <div class="dashboard-bottom-grid">
           <section class="panel">
-            <div class="panel-heading"><div><h3>Recent transactions</h3><p class="muted">Latest completed sales</p></div><a href="#sales-history" class="inline-link">View all →</a></div>
-            <div class="table-wrap"><table class="dashboard-table"><thead><tr><th>INVOICE</th><th>BRANCH</th><th>TIME</th><th class="align-right">TOTAL</th></tr></thead><tbody id="dashboard-recent"><tr><td colspan="4" class="empty">No transactions yet.</td></tr></tbody></table></div>
+            <div class="panel-heading"><div><h3>Staff performance</h3><p class="muted">Completed orders and sales by cashier</p></div></div>
+            <div id="dashboard-employees" class="dashboard-metric-list"><p class="empty">No staff sales yet.</p></div>
           </section>
           <section class="panel">
             <div class="panel-heading"><div><h3>Payment methods</h3><p class="muted">Collected tender value</p></div></div>
             <div id="dashboard-payments" class="dashboard-payment-list"><p class="empty">No payments yet.</p></div>
           </section>
         </div>
+        <section class="panel dashboard-recent-panel">
+          <div class="panel-heading"><div><h3>Recent transactions</h3><p class="muted">Latest completed sales</p></div><a href="#sales-history" class="inline-link">View all →</a></div>
+          <div class="table-wrap"><table class="dashboard-table"><thead><tr><th>INVOICE</th><th>BRANCH</th><th>TIME</th><th class="align-right">TOTAL</th></tr></thead><tbody id="dashboard-recent"><tr><td colspan="4" class="empty">No transactions yet.</td></tr></tbody></table></div>
+        </section>
         <p id="dashboard-message" class="message" role="status"></p>
       </section>
 
@@ -206,28 +222,55 @@
       </section>
 
       <section id="reports" class="section reports-authorized">
-        <div class="section-heading"><div><p class="eyebrow">BUSINESS PERFORMANCE</p><h2>Sales reports</h2><p class="muted">Totals are based on completed sales within your permitted branches.</p></div></div>
-        <div class="panel">
-          <div class="sales-filters">
-            <label>From<input id="report-from" type="date"></label>
-            <label>To<input id="report-to" type="date"></label>
-            <label>Branch<select id="report-branch"><option value="">All accessible branches</option></select></label>
-            <button id="reports-refresh" class="secondary" type="button">Update report</button>
+        <div class="section-heading"><div><p class="eyebrow">BUSINESS INTELLIGENCE</p><h2>Sales reports</h2><p class="muted">Filter completed transactions by store, product, category, cashier, customer and payment method.</p></div></div>
+        <div class="panel report-filter-panel">
+          <div class="report-filter-heading"><div><h3>Report filters</h3><p class="muted">All filters work together. Leave a field blank to include everything.</p></div><button id="report-clear-filters" class="secondary" type="button">Clear filters</button></div>
+          <div class="report-filter-grid">
+            <label>From date<input id="report-from" type="date"></label>
+            <label>To date<input id="report-to" type="date"></label>
+            <label>Store / branch<select id="report-branch"><option value="">All accessible stores</option></select></label>
+            <label>Product<select id="report-product"><option value="">All products</option></select></label>
+            <label>Category<select id="report-category"><option value="">All categories</option></select></label>
+            <label>Cashier / employee<select id="report-employee"><option value="">All employees</option></select></label>
+            <label>Payment method<select id="report-payment"><option value="">All methods</option><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></label>
+            <label>Customer name / mobile / card<input id="report-customer" type="search" placeholder="Search customer"></label>
+            <label>Sort results<select id="report-sort"><option value="sales_desc">Sales: high to low</option><option value="sales_asc">Sales: low to high</option><option value="units_desc">Units sold: high to low</option><option value="orders_desc">Orders: high to low</option><option value="name_asc">Name: A to Z</option></select></label>
+            <button id="reports-refresh" class="primary report-apply" type="button">Apply filters</button>
           </div>
-          <div class="report-kpis">
-            <article><span>Orders</span><strong id="report-orders">0</strong></article>
-            <article><span>Subtotal</span><strong id="report-subtotal">₹0.00</strong></article>
-            <article><span>Tax</span><strong id="report-tax">₹0.00</strong></article>
-            <article><span>Sales total</span><strong id="report-total">₹0.00</strong></article>
-            <article><span>Average order</span><strong id="report-average">₹0.00</strong></article>
-          </div>
-          <div class="report-columns">
-            <div><h3>Sales by branch</h3><div id="report-branches" class="report-list"><p class="empty">No sales in this period.</p></div></div>
-            <div><h3>Payment methods</h3><div id="report-payments" class="report-list"><p class="empty">No payments in this period.</p></div></div>
-          </div>
-          <div><h3>Daily sales</h3><div class="table-wrap"><table><thead><tr><th>DATE</th><th>ORDERS</th><th>SALES</th></tr></thead><tbody id="report-daily"><tr><td colspan="3" class="empty">No sales in this period.</td></tr></tbody></table></div></div>
-          <p id="reports-message" class="message" role="status"></p>
         </div>
+        <div id="report-comparison" class="report-comparison"><span>Previous-period comparison will appear here.</span></div>
+        <div class="report-kpis report-kpis-expanded">
+          <article><span>Orders</span><strong id="report-orders">0</strong></article>
+          <article><span>Subtotal</span><strong id="report-subtotal">₹0.00</strong></article>
+          <article><span>Tax collected</span><strong id="report-tax">₹0.00</strong></article>
+          <article><span>Discounts</span><strong id="report-discount">₹0.00</strong></article>
+          <article><span>Net sales</span><strong id="report-total">₹0.00</strong></article>
+          <article><span>Average order</span><strong id="report-average">₹0.00</strong></article>
+          <article><span>Amount received</span><strong id="report-received">₹0.00</strong></article>
+          <article><span>Points earned / used</span><strong id="report-points">0 / 0</strong></article>
+        </div>
+        <div class="report-analytics-grid">
+          <section class="panel"><div class="panel-heading"><div><h3>Sales by store</h3><p class="muted">Revenue and order count</p></div></div><div id="report-branches" class="report-list"></div></section>
+          <section class="panel"><div class="panel-heading"><div><h3>Payment methods</h3><p class="muted">Collected tender value</p></div></div><div id="report-payments" class="report-list"></div></section>
+          <section class="panel"><div class="panel-heading"><div><h3>Sales by category</h3><p class="muted">Category contribution</p></div></div><div id="report-categories" class="report-list"></div></section>
+          <section class="panel"><div class="panel-heading"><div><h3>Staff performance</h3><p class="muted">Sales by cashier / employee</p></div></div><div id="report-employees" class="report-list"></div></section>
+        </div>
+        <div class="report-detail-grid">
+          <section class="panel">
+            <div class="panel-heading"><div><h3>Top products</h3><p class="muted">Units, order count and revenue</p></div></div>
+            <div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>SKU</th><th>UNITS</th><th>ORDERS</th><th>SALES</th></tr></thead><tbody id="report-products"><tr><td colspan="5" class="empty">No product sales in this selection.</td></tr></tbody></table></div>
+          </section>
+          <section class="panel">
+            <div class="panel-heading"><div><h3>Top customers</h3><p class="muted">Customer spend for the selected period</p></div></div>
+            <div class="table-wrap"><table><thead><tr><th>CUSTOMER</th><th>MOBILE</th><th>ORDERS</th><th>SALES</th></tr></thead><tbody id="report-customers"><tr><td colspan="4" class="empty">No customer sales in this selection.</td></tr></tbody></table></div>
+          </section>
+        </div>
+        <section class="panel report-trend-panel">
+          <div class="panel-heading"><div><h3>Daily sales trend</h3><p class="muted">Sales value by transaction date</p></div></div>
+          <div id="report-daily-chart" class="report-daily-chart"></div>
+          <div class="table-wrap"><table><thead><tr><th>DATE</th><th>ORDERS</th><th>SALES</th></tr></thead><tbody id="report-daily"><tr><td colspan="3" class="empty">No sales in this period.</td></tr></tbody></table></div>
+        </section>
+        <p id="reports-message" class="message" role="status"></p>
       </section>
 
       <section id="catalogue" class="section">
