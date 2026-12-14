@@ -4,6 +4,7 @@ WORKDIR /app
 COPY requirements.txt alembic.ini ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --chown=10001:10001 app ./app
+COPY --chown=10001:10001 scripts ./scripts
 COPY --chown=10001:10001 migrations ./migrations
 USER 10001:10001
 EXPOSE 8000
