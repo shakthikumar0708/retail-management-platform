@@ -175,3 +175,38 @@ The POS amount-received field represents the amount handed over by the customer.
 - Cart quantity is entered manually as whole units (1, 2, 3, ...). Decimal quantities are rejected by both the browser and the sale API.
 - Payment received and loyalty point redemption use manual digit-only entry. POS payment amounts must be whole rupees; paise values are rejected by both the browser and the sale API.
 - Number input spinner arrows are removed from the workspace controls.
+
+## Master Admin control center
+
+Business creation and login-account provisioning are controlled centrally. Public self-registration is disabled. Existing RetailOS sign-in and invitation acceptance remain the only entry points:
+
+- Sign in automatically routes a provisioned Platform Admin to the Master Admin control center.
+- Business Owners and Business Admins enter their business-wide workspace.
+- Store Managers, Cashiers and Staff are restricted to their assigned store.
+- The existing **Accept invite** tab accepts one-time invitation tokens created by the Master Admin.
+- Business Admins cannot create businesses or login invitations.
+
+### Provision the first Master Admin
+
+After configuring the database and running migrations:
+
+```bash
+cd backend
+alembic upgrade head
+export MASTER_ADMIN_EMAIL="admin@example.com"
+export MASTER_ADMIN_NAME="Platform Administrator"
+export MASTER_ADMIN_PASSWORD="<use-a-unique-password-of-at-least-16-characters>"
+python -m scripts.create_master_admin
+```
+
+Set `MASTER_ADMIN_MOBILE` optionally. The bootstrap script creates the login user and grants platform-admin status. There is no public Master Admin registration endpoint. Keep the bootstrap password in a secret manager and do not commit it to the repository.
+
+### Master Admin capabilities
+
+- Create businesses and their initial branch.
+- Add branches to existing businesses.
+- Create one-time invitations for Business Owners, Business Admins, Store Managers, Cashiers and Staff.
+- Assign store-level users to one branch and optionally assign their reporting manager.
+- View business members and suspend/reactivate user accounts. Suspending a user revokes their active refresh sessions.
+
+Apply database changes with Alembic before deploying the new application version. The new migration is `0006_master_admin`.
