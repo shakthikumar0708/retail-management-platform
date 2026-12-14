@@ -112,18 +112,20 @@
           <label class="pos-branch-label">Selling branch<select id="pos-branch" required></select></label>
         </div>
 
+        <div class="pos-workspace-grid">
+          <div class="pos-left-workspace">
         <div class="pos-scan-panel panel">
           <label for="pos-product-search"><span class="scan-label">▦ Scan products</span><input id="pos-product-search" type="search" autocomplete="off" placeholder="Scan barcode, SKU, or enter product name…"></label>
           <p class="scan-hint">Tip: use a barcode scanner or type a product name / SKU and press Enter.</p>
           <div id="pos-product-list" class="pos-product-grid"><p class="empty">Sign in to load products.</p></div>
         </div>
 
-        <div class="pos-workspace-grid">
           <section class="panel pos-cart">
             <div class="panel-heading"><div class="cart-title"><span class="cart-title-icon">🛒</span><div><h3>Shopping cart</h3><p class="muted">Review items and quantities before checkout.</p></div></div><span id="pos-cart-count" class="cart-count">0 items</span></div>
             <div class="table-wrap pos-bill-table"><table><thead><tr><th>PRODUCT DETAILS</th><th>SKU</th><th>PRICE</th><th>QTY</th><th>TAX</th><th>TOTAL</th><th>ACTION</th></tr></thead><tbody id="pos-cart-rows"><tr><td colspan="7" class="empty">Your cart is empty. Search or scan a product to begin.</td></tr></tbody></table></div>
             <div class="cart-footnote"><span>✓ Stock is validated before checkout.</span><span>Prices and tax come from the product catalogue.</span></div>
           </section>
+          </div>
 
           <aside class="pos-summary-card">
             <div class="pos-summary-header"><span>▣</span> Cart summary <small id="pos-summary-items">0 units</small></div>
@@ -133,6 +135,7 @@
               <div id="pos-loyalty-discount-row" class="summary-line summary-discount hidden"><span>Membership discount</span><strong id="pos-loyalty-discount">−₹0.00</strong></div>
               <div id="pos-round-off-row" class="summary-line summary-round-off hidden"><span>Round off</span><strong id="pos-round-off">₹0.00</strong></div>
               <div class="summary-total"><span>Amount to pay</span><strong id="pos-grand-total">₹0.00</strong></div>
+              <button id="pos-checkout" class="summary-checkout sales-writer" type="button" disabled><span class="checkout-label">▣ Checkout</span><span id="pos-checkout-amount">₹0.00</span></button>
 
               <div class="summary-member">
                 <label>Find customer<input id="pos-membership-card" maxlength="100" autocomplete="off" placeholder="Search name, mobile or membership card"></label>
@@ -154,7 +157,6 @@
                 <label>Reference (optional)<input id="pos-payment-reference" maxlength="120" autocomplete="off" placeholder="UPI / card reference"></label>
               </div>
               <div class="summary-change"><span id="pos-balance-label">Balance due</span><strong id="pos-balance-amount">₹0.00</strong></div>
-              <button id="pos-checkout" class="summary-checkout sales-writer" type="button" disabled><span class="checkout-label">▣ Checkout</span><span id="pos-checkout-amount">₹0.00</span></button>
               <p class="summary-note">Cash change is calculated automatically. UPI and card must match the bill total. No payment gateway is connected.</p>
               <p id="pos-message" class="message" role="status"></p>
             </div>
