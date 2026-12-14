@@ -177,7 +177,7 @@ function updatePosCart() {
       });
       qtyCell.append(qty);
       const total = document.createElement("td");
-      total.textContent = rupees(posRound(Number(product.unit_price) * quantity * (1 + Number(product.tax_rate || 0) / 100)));
+      total.textContent = rupees(posRound(posRound(Number(product.unit_price) * quantity) + posRound(posRound(Number(product.unit_price) * quantity) * Number(product.tax_rate || 0) / 100)));
       const action = document.createElement("td");
       const remove = document.createElement("button");
       remove.type = "button";
