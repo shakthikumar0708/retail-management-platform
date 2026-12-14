@@ -426,7 +426,7 @@ def sales_report(
         func.coalesce(func.sum(Sale.loyalty_points_redeemed), 0),
     ).where(*conditions)).one()
 
-    matching_sales = select(Sale.id).where(*conditions)
+    matching_sales = select(Sale.id).where(*conditions).correlate(None)
     daily_rows = db.execute(select(
         func.date(Sale.created_at),
         func.count(Sale.id),
