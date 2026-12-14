@@ -2,6 +2,7 @@ let posInventory = [];
 let posCart = new Map();
 let posCheckoutKey = null;
 let posLastSale = null;
+let posMember = null;
 
 const rupees = value => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(value || 0));
 const posRound = value => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
@@ -125,7 +126,17 @@ function currentPosTotals() {
     subtotal = posRound(subtotal + lineSubtotal);
     tax = posRound(tax + lineTax);
   }
-  return { subtotal, tax, total: posRound(subtotal + tax) };
+  const beforeDiscount = posRound(subtotal + tax);
+  const redeemPoints = Number($("#pos-redeem-points")?.value || 0);
+  const discount = posMember ? posRound(redeemPoints * 0.10) : 0;
+  return {
+    subtotal,
+    tax,
+    beforeDiscount,
+    redeemPoints,
+    discount,
+    total: Math.max(0, posRound(beforeDiscount - discount))
+  };
 }
 
 function updatePosCart() {
@@ -137,7 +148,7 @@ function updatePosCart() {
   if (!lines.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 5;
+    cell.colSpan = 6;
     cell.className = "empty";
     cell.textContent = "Add a product to begin.";
     row.append(cell);
@@ -149,6 +160,9 @@ function updatePosCart() {
       const row = document.createElement("tr");
       const name = document.createElement("td");
       name.textContent = product.name;
+      const sku = document.createElement("td");
+      sku.textContent = product.sku;
+      sku.className = "cart-sku";
       const price = document.createElement("td");
       price.textContent = rupees(product.unit_price);
       const qtyCell = document.createElement("td");
@@ -190,7 +204,7 @@ function updatePosCart() {
         updatePosCart();
       });
       action.append(remove);
-      row.append(name, price, qtyCell, total, action);
+      row.append(name, sku, price, qtyCell, total, action);
       tbody.append(row);
     });
   }
@@ -198,9 +212,78 @@ function updatePosCart() {
   $("#pos-subtotal").textContent = rupees(totals.subtotal);
   $("#pos-tax").textContent = rupees(totals.tax);
   $("#pos-grand-total").textContent = rupees(totals.total);
+  $("#pos-loyalty-discount-row").classList.toggle("hidden", totals.discount <= 0);
+  $("#pos-loyalty-discount").textContent = "−" + rupees(totals.discount);
+  if (posMember) {
+    $("#pos-points-hint").textContent = "Available: " + posMember.points_balance + " points · 100 points = ₹10 off.";
+    $("#pos-redeem-points").max = String(posMember.points_balance);
+  } else {
+    $("#pos-points-hint").textContent = "Find a membership card to use points. 100 points = ₹10 off.";
+  }
   $("#pos-payment-amount").value = totals.total.toFixed(2);
   const valid = lines.length > 0 && lines.every(([id, qty]) => qty > 0 && qty <= posStockFor(id));
-  $("#pos-checkout").disabled = !valid || totals.total <= 0 || !["owner", "manager", "cashier"].includes(activeRole);
+  const pointsValid = totals.redeemPoints === 0 || (
+    posMember && totals.redeemPoints <= posMember.points_balance && totals.discount < totals.beforeDiscount
+  );
+  $("#pos-checkout").disabled = !valid || !pointsValid || totals.total <= 0 || !["owner", "manager", "cashier"].includes(activeRole);
+  updatePaymentSummary();
+}
+
+function updatePaymentSummary() {
+  const total = currentPosTotals().total;
+  const received = Number($("#pos-payment-amount").value || 0);
+  const method = $("#pos-payment-method").value;
+  const balance = posRound(total - received);
+  if (received < total) {
+    $("#pos-balance-label").textContent = "Balance due";
+    $("#pos-balance-amount").textContent = rupees(balance);
+  } else if (method === "cash") {
+    $("#pos-balance-label").textContent = "Change to return";
+    $("#pos-balance-amount").textContent = rupees(Math.max(0, posRound(received - total)));
+  } else {
+    $("#pos-balance-label").textContent = received === total ? "Balance due" : "Amount mismatch";
+    $("#pos-balance-amount").textContent = rupees(0);
+  }
+}
+
+async function lookupMembershipCard() {
+  const cardCode = $("#pos-membership-card").value.trim().toUpperCase();
+  if (!cardCode) {
+    posMessage("#pos-message", "Enter or scan a membership card number.", "error");
+    return;
+  }
+  try {
+    const customer = await api("/businesses/" + activeBusiness.id + "/customers/card/" + encodeURIComponent(cardCode));
+    posMember = customer;
+    $("#pos-membership-card").value = customer.card_code;
+    $("#pos-customer-name").value = customer.full_name;
+    $("#pos-customer-mobile").value = customer.mobile;
+    $("#pos-redeem-points").disabled = false;
+    $("#pos-member-info").textContent = customer.full_name + " · " + customer.mobile + " · " + customer.points_balance + " points available";
+    $("#pos-member-info").classList.remove("hidden");
+    updatePosCart();
+    posMessage("#pos-message", "Membership card found.", "success");
+  } catch (error) {
+    posMember = null;
+    $("#pos-redeem-points").value = "0";
+    $("#pos-redeem-points").disabled = true;
+    $("#pos-member-info").classList.add("hidden");
+    updatePosCart();
+    posMessage("#pos-message", error.message, "error");
+  }
+}
+
+function clearMembershipCard() {
+  posMember = null;
+  $("#pos-membership-card").value = "";
+  $("#pos-customer-name").value = "";
+  $("#pos-customer-mobile").value = "";
+  $("#pos-redeem-points").value = "0";
+  $("#pos-redeem-points").disabled = true;
+  $("#pos-member-info").textContent = "";
+  $("#pos-member-info").classList.add("hidden");
+  updatePosCart();
+  posMessage("#pos-message", "Membership card cleared.", "info");
 }
 
 function newPosIdempotencyKey() {
@@ -216,9 +299,18 @@ function newPosIdempotencyKey() {
 async function completePosSale() {
   if (!activeBusiness || !posCart.size) return;
   const totals = currentPosTotals();
-  const paymentAmount = Number($("#pos-payment-amount").value);
-  if (posRound(paymentAmount) !== totals.total) {
-    posMessage("#pos-message", "Payment amount must match the amount to pay.", "error");
+  const paymentAmount = posRound(Number($("#pos-payment-amount").value || 0));
+  const paymentMethod = $("#pos-payment-method").value;
+  if (paymentAmount < totals.total) {
+    posMessage("#pos-message", "Amount received is less than the bill. Balance due: " + rupees(totals.total - paymentAmount), "error");
+    return;
+  }
+  if (paymentMethod !== "cash" && paymentAmount !== totals.total) {
+    posMessage("#pos-message", "UPI and card payments must match the exact bill total.", "error");
+    return;
+  }
+  if (totals.redeemPoints && (!posMember || totals.redeemPoints > posMember.points_balance || totals.discount >= totals.beforeDiscount)) {
+    posMessage("#pos-message", "Check the member's available points and enter fewer redemption points.", "error");
     return;
   }
   const branchId = $("#pos-branch").value;
@@ -227,12 +319,14 @@ async function completePosSale() {
     idempotency_key: posCheckoutKey || newPosIdempotencyKey(),
     items: Array.from(posCart.entries()).map(([product_id, quantity]) => ({ product_id, quantity: Number(quantity.toFixed(3)) })),
     payments: [{
-      method: $("#pos-payment-method").value,
-      amount: totals.total.toFixed(2),
+      method: paymentMethod,
+      amount: paymentAmount.toFixed(2),
       ...(($("#pos-payment-reference").value || "").trim() ? { reference: $("#pos-payment-reference").value.trim() } : {})
     }],
-    ...(($("#pos-customer-name").value || "").trim() ? { customer_name: $("#pos-customer-name").value.trim() } : {}),
-    ...(($("#pos-customer-mobile").value || "").trim() ? { customer_mobile: $("#pos-customer-mobile").value.trim() } : {})
+    ...(posMember ? { membership_card_code: posMember.card_code } : {}),
+    redeem_points: totals.redeemPoints,
+    ...(!posMember && ($("#pos-customer-name").value || "").trim() ? { customer_name: $("#pos-customer-name").value.trim() } : {}),
+    ...(!posMember && ($("#pos-customer-mobile").value || "").trim() ? { customer_mobile: $("#pos-customer-mobile").value.trim() } : {})
   };
   posCheckoutKey = payload.idempotency_key;
   const button = $("#pos-checkout");
@@ -244,8 +338,9 @@ async function completePosSale() {
     renderReceipt(sale);
     posCart.clear();
     posCheckoutKey = null;
-    $("#pos-customer-name").value = "";
-    $("#pos-customer-mobile").value = "";
+    clearMembershipCard();
+    $("#pos-redeem-points").value = "0";
+    $("#pos-payment-amount").value = "0.00";
     $("#pos-payment-reference").value = "";
     $("#pos-payment-method").value = "cash";
     updatePosCart();
@@ -269,6 +364,7 @@ function renderReceipt(sale) {
   heading.textContent = sale.invoice_number + " · " + new Date(sale.created_at).toLocaleString("en-IN") + " · " + sale.branch_name;
   const customer = document.createElement("p");
   customer.textContent = sale.customer_name ? "Customer: " + sale.customer_name + (sale.customer_mobile ? " · " + sale.customer_mobile : "") : "Walk-in customer";
+  if (sale.membership_card_code) customer.textContent += " · Member card: " + sale.membership_card_code;
   const table = document.createElement("table");
   const header = document.createElement("thead");
   const headerRow = document.createElement("tr");
@@ -290,7 +386,12 @@ function renderReceipt(sale) {
   [
     ["Subtotal", rupees(sale.subtotal)],
     ["Tax", rupees(sale.tax_total)],
-    ["Paid", rupees(sale.grand_total)]
+    ["Membership discount", "−" + rupees(sale.discount_amount)],
+    ["Amount to pay", rupees(sale.grand_total)],
+    ["Amount received", rupees(sale.amount_received)],
+    ["Change to return", rupees(sale.change_due)],
+    ...(sale.loyalty_points_redeemed ? [["Points redeemed", String(sale.loyalty_points_redeemed)]] : []),
+    ...(sale.loyalty_points_earned ? [["Points earned", String(sale.loyalty_points_earned)]] : [])
   ].forEach(([label, value]) => {
     const line = document.createElement("p");
     const left = document.createElement("span"); left.textContent = label;
@@ -430,6 +531,17 @@ $("#pos-branch").addEventListener("change", async () => {
   posMessage("#pos-message", "Selling branch changed. The cart was cleared.", "info");
 });
 $("#pos-product-search").addEventListener("input", renderPosProducts);
+$("#pos-lookup-member").addEventListener("click", lookupMembershipCard);
+$("#pos-membership-card").addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    lookupMembershipCard();
+  }
+});
+$("#pos-clear-member").addEventListener("click", clearMembershipCard);
+$("#pos-redeem-points").addEventListener("input", updatePosCart);
+$("#pos-payment-amount").addEventListener("input", updatePaymentSummary);
+$("#pos-payment-method").addEventListener("change", updatePaymentSummary);
 $("#pos-checkout").addEventListener("click", completePosSale);
 $("#sales-refresh").addEventListener("click", loadSalesHistory);
 $("#reports-refresh").addEventListener("click", loadSalesReport);
