@@ -29,6 +29,8 @@ def get_current_user(
         raise unauthorized
     try:
         claims = decode_access_token(credentials.credentials)
+        if "business_id" not in claims or "branch_id" not in claims:
+            raise ValueError("Missing signed scope claims.")
         user_id = uuid.UUID(claims["sub"])
         token_version = int(claims["ver"])
         scope_business_id = uuid.UUID(claims["business_id"]) if claims.get("business_id") else None
