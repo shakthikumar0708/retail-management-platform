@@ -240,7 +240,7 @@ def test_existing_account_must_prove_password_to_accept_invitation(client):
     business_id = owner["business"]["id"]
     invite = client.post(
         f"/api/v1/master/businesses/{business_id}/invitations",
-        headers=auth(owner["access_token"]),
+        headers=auth(owner["master_token"]),
         json={
             "email": "existing-user@example.com",
             "role": "cashier",
@@ -331,7 +331,7 @@ def test_branch_login_is_locked_to_one_store_while_owner_login_sees_all(client):
         json={
             "email": "single-branch-manager@example.com",
             "role": "manager",
-            "branch_ids": [first_branch_id, second_branch_id],
+            "branch_ids": [first_branch_id],
         },
     )
     assert invite.status_code == 201, invite.text
