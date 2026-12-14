@@ -148,7 +148,7 @@ function updatePosCart() {
   if (!lines.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
-    cell.colSpan = 6;
+    cell.colSpan = 7;
     cell.className = "empty";
     cell.textContent = "Add a product to begin.";
     row.append(cell);
@@ -190,8 +190,14 @@ function updatePosCart() {
         updatePosCart();
       });
       qtyCell.append(qty);
+      const lineSubtotal = posRound(Number(product.unit_price) * quantity);
+      const lineTax = posRound(lineSubtotal * Number(product.tax_rate || 0) / 100);
+      const tax = document.createElement("td");
+      tax.className = "cart-tax";
+      tax.textContent = rupees(lineTax) + (Number(product.tax_rate || 0) ? " · " + product.tax_rate + "%" : "");
       const total = document.createElement("td");
-      total.textContent = rupees(posRound(posRound(Number(product.unit_price) * quantity) + posRound(posRound(Number(product.unit_price) * quantity) * Number(product.tax_rate || 0) / 100)));
+      total.className = "cart-line-total";
+      total.textContent = rupees(posRound(lineSubtotal + lineTax));
       const action = document.createElement("td");
       const remove = document.createElement("button");
       remove.type = "button";
@@ -204,14 +210,16 @@ function updatePosCart() {
         updatePosCart();
       });
       action.append(remove);
-      row.append(name, sku, price, qtyCell, total, action);
+      row.append(name, sku, price, qtyCell, tax, total, action);
       tbody.append(row);
     });
   }
   const totals = currentPosTotals();
+  $("#pos-summary-items").textContent = lines.reduce((sum, [, quantity]) => sum + quantity, 0) + " units";
   $("#pos-subtotal").textContent = rupees(totals.subtotal);
   $("#pos-tax").textContent = rupees(totals.tax);
   $("#pos-grand-total").textContent = rupees(totals.total);
+  $("#pos-checkout-amount").textContent = rupees(totals.total);
   $("#pos-loyalty-discount-row").classList.toggle("hidden", totals.discount <= 0);
   $("#pos-loyalty-discount").textContent = "−" + rupees(totals.discount);
   if (posMember) {
@@ -300,9 +308,26 @@ window.resetPosForBusiness = function() {
   $("#pos-payment-reference").value = "";
   $("#pos-payment-method").value = "cash";
   $("#pos-payment-amount").value = "0.00";
+  $("#pos-product-search").value = "";
   renderPosProducts();
   updatePosCart();
 };
+
+function startNewPosTransaction() {
+  if (posCart.size && !window.confirm("Start a new transaction and clear the current cart?")) return;
+  posCart.clear();
+  posCheckoutKey = null;
+  clearMembershipCard();
+  $("#pos-payment-reference").value = "";
+  $("#pos-payment-method").value = "cash";
+  $("#pos-payment-amount").value = "0.00";
+  $("#pos-product-search").value = "";
+  $("#pos-receipt").classList.add("hidden");
+  posMessage("#pos-message", "New transaction is ready.", "success");
+  renderPosProducts();
+  updatePosCart();
+  $("#pos-product-search").focus();
+}
 
 function newPosIdempotencyKey() {
   if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
@@ -349,7 +374,7 @@ async function completePosSale() {
   posCheckoutKey = payload.idempotency_key;
   const button = $("#pos-checkout");
   button.disabled = true;
-  button.textContent = "Saving sale…";
+  button.querySelector(".checkout-label").textContent = "Saving sale…";
   try {
     const sale = await api("/businesses/" + activeBusiness.id + "/sales", { method: "POST", body: JSON.stringify(payload) });
     posLastSale = sale;
@@ -370,7 +395,7 @@ async function completePosSale() {
     posMessage("#pos-message", error.message, "error");
     await loadPosStock();
   } finally {
-    button.textContent = "Complete sale";
+    button.querySelector(".checkout-label").textContent = "Checkout";
     updatePosCart();
   }
 }
@@ -533,6 +558,8 @@ async function loadSalesReport() {
 
 window.initPosWorkspace = async function() {
   if (!activeBusiness) return;
+  $("#pos-store-name").textContent = activeBusiness.name;
+  $("#pos-cashier-name").textContent = currentUser ? currentUser.full_name : "—";
   populateBranchFilters();
   const today = posToday();
   ["#sales-from", "#sales-to", "#report-from", "#report-to"].forEach(selector => {
@@ -562,6 +589,33 @@ $("#pos-branch").addEventListener("change", async () => {
   posMessage("#pos-message", "Selling branch changed. The cart was cleared.", "info");
 });
 $("#pos-product-search").addEventListener("input", renderPosProducts);
+$("#pos-product-search").addEventListener("keydown", event => {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  const term = $("#pos-product-search").value.trim().toLowerCase();
+  if (!term) return;
+  const exact = products.find(product => product.active && [
+    product.sku, product.barcode || "", product.name
+  ].some(value => value.toLowerCase() === term));
+  if (exact) {
+    addPosProduct(exact);
+    $("#pos-product-search").value = "";
+    renderPosProducts();
+  } else {
+    const matches = products.filter(product => product.active && [
+      product.sku, product.barcode || "", product.name
+    ].some(value => value.toLowerCase().includes(term)));
+    if (matches.length === 1) {
+      addPosProduct(matches[0]);
+      $("#pos-product-search").value = "";
+      renderPosProducts();
+    } else {
+      posMessage("#pos-message", matches.length ? "More than one product matches. Select the correct product below." : "No product matched that barcode or SKU.", matches.length ? "info" : "error");
+    }
+  }
+});
+$("#pos-focus-search").addEventListener("click", () => $("#pos-product-search").focus());
+$("#pos-new-transaction").addEventListener("click", startNewPosTransaction);
 $("#pos-lookup-member").addEventListener("click", lookupMembershipCard);
 $("#pos-membership-card").addEventListener("keydown", event => {
   if (event.key === "Enter") {
