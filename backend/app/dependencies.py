@@ -13,7 +13,7 @@ from .security import decode_access_token
 
 bearer_scheme = HTTPBearer(auto_error=False)
 ROLE_PERMISSIONS = {
-    "owner": {"business:read", "branches:read", "branches:write", "members:read", "members:write", "products:read", "products:write", "inventory:read", "inventory:write", "reports:read"},
+    "owner": {"business:read", "branches:read", "branches:write", "members:read", "members:write", "products:read", "products:write", "inventory:read", "inventory:write", "sales:read", "sales:write", "reports:read"},
     "manager": {"business:read", "branches:read", "products:read", "inventory:read", "inventory:write", "sales:read", "sales:write", "reports:read"},
     "cashier": {"business:read", "branches:read", "products:read", "inventory:read", "sales:read", "sales:write"},
     "staff": {"business:read", "branches:read", "products:read", "inventory:read", "sales:read"},
