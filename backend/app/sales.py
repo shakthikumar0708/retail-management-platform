@@ -61,6 +61,7 @@ def sale_payload(db: Session, sale: Sale, include_lines: bool = True) -> dict:
         "branch_name": branch.name if branch else "Branch",
         "invoice_number": sale.invoice_number,
         "customer_id": str(sale.customer_id) if sale.customer_id else None,
+        "customer_points_balance": db.get(Customer, sale.customer_id).points_balance if sale.customer_id and db.get(Customer, sale.customer_id) else None,
         "membership_card_code": sale.membership_card_code,
         "customer_name": sale.customer_name,
         "customer_mobile": sale.customer_mobile,
