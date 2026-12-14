@@ -683,9 +683,11 @@ def test_master_admin_creates_business_owner_and_assigns_hierarchy(client):
     assert admin.status_code == 201, admin.text
     assert admin.json()["access_mode"] == "business_all_branches"
 
+    current_members = client.get(f"/api/v1/master/businesses/{business_id}/members", headers=headers)
+    owner_membership_id = next(item["membership_id"] for item in current_members.json()["items"] if item["role"] == "owner")
     manager_invite = client.post(f"/api/v1/master/businesses/{business_id}/invitations", headers=headers, json={
         "email": "central-manager@example.com", "role": "manager",
-        "branch_ids": [branch_id],
+        "branch_ids": [branch_id], "reports_to_membership_id": owner_membership_id,
     })
     assert manager_invite.status_code == 201, manager_invite.text
     manager = client.post("/api/v1/auth/accept-invitation", json={
@@ -697,6 +699,8 @@ def test_master_admin_creates_business_owner_and_assigns_hierarchy(client):
     members = client.get(f"/api/v1/master/businesses/{business_id}/members", headers=headers)
     assert members.status_code == 200
     assert {item["role"] for item in members.json()["items"]} >= {"owner", "admin", "manager"}
+    manager_member = next(item for item in members.json()["items"] if item["role"] == "manager")
+    assert manager_member["reports_to_membership_id"] == owner_membership_id
 
     # Business users cannot provision new accounts or create new businesses.
     business_headers = auth(owner.json()["access_token"])
