@@ -843,41 +843,217 @@ function setReportRows(selector, headers, rows) {
   });
 }
 
+function populateReportFilterOptions(report = null) {
+  const productSelect = $("#report-product");
+  const categorySelect = $("#report-category");
+  const employeeSelect = $("#report-employee");
+  const oldProduct = productSelect.value;
+  const oldCategory = categorySelect.value;
+  const oldEmployee = employeeSelect.value;
+
+  productSelect.replaceChildren(new Option("All products", ""));
+  products.filter(product => product.active)
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .forEach(product => productSelect.add(new Option(product.name + " · " + product.sku, product.id)));
+  if (Array.from(productSelect.options).some(option => option.value === oldProduct)) productSelect.value = oldProduct;
+
+  const categories = [...new Set(products.filter(product => product.active && product.category)
+    .map(product => product.category.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  categorySelect.replaceChildren(new Option("All categories", ""));
+  categories.forEach(category => categorySelect.add(new Option(category, category)));
+  if (categories.includes(oldCategory)) categorySelect.value = oldCategory;
+
+  if (!oldEmployee || !Array.from(employeeSelect.options).some(option => option.value === oldEmployee)) {
+    employeeSelect.replaceChildren(new Option("All employees", ""));
+    (report?.by_employee || []).forEach(employee => {
+      employeeSelect.add(new Option(employee.employee_name, employee.employee_id));
+    });
+  } else if (report?.by_employee?.length) {
+    const existing = new Set(Array.from(employeeSelect.options).map(option => option.value));
+    report.by_employee.forEach(employee => {
+      if (!existing.has(employee.employee_id)) {
+        employeeSelect.add(new Option(employee.employee_name, employee.employee_id));
+      }
+    });
+  }
+  if (Array.from(employeeSelect.options).some(option => option.value === oldEmployee)) employeeSelect.value = oldEmployee;
+}
+
+function sortedReportItems(items) {
+  const sort = $("#report-sort").value;
+  const result = [...(items || [])];
+  if (sort === "sales_asc") result.sort((a, b) => Number(a.sales || a.amount || 0) - Number(b.sales || b.amount || 0));
+  else if (sort === "units_desc") result.sort((a, b) => Number(b.units_sold || 0) - Number(a.units_sold || 0));
+  else if (sort === "orders_desc") result.sort((a, b) => Number(b.orders || 0) - Number(a.orders || 0));
+  else if (sort === "name_asc") result.sort((a, b) => String(a.product_name || a.category || a.branch_name || a.employee_name || a.method || "").localeCompare(String(b.product_name || b.category || b.branch_name || b.employee_name || b.method || "")));
+  else result.sort((a, b) => Number(b.sales || b.amount || 0) - Number(a.sales || a.amount || 0));
+  return result;
+}
+
+function renderReportBars(selector, items, labelKey, amountKey, metaBuilder) {
+  const host = $(selector);
+  host.replaceChildren();
+  if (!items || !items.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "No results for the selected filters.";
+    host.append(empty);
+    return;
+  }
+  const max = Math.max(...items.map(item => Number(item[amountKey] || 0)), 1);
+  items.slice(0, 12).forEach(item => {
+    const row = document.createElement("div");
+    row.className = "report-bar-row";
+    const head = document.createElement("div");
+    head.className = "report-bar-head";
+    const label = document.createElement("strong");
+    label.textContent = item[labelKey] || "Unspecified";
+    const value = document.createElement("b");
+    value.textContent = rupees(item[amountKey]);
+    head.append(label, value);
+    const meta = document.createElement("small");
+    meta.textContent = metaBuilder ? metaBuilder(item) : "";
+    const track = document.createElement("div");
+    track.className = "report-bar-track";
+    const bar = document.createElement("span");
+    bar.style.width = Math.max(2, Number(item[amountKey] || 0) / max * 100) + "%";
+    track.append(bar);
+    row.append(head, meta, track);
+    host.append(row);
+  });
+}
+
+function setReportRows(selector, rows, headersCount, emptyMessage, rowBuilder) {
+  const tbody = $(selector);
+  tbody.replaceChildren();
+  if (!rows.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = headersCount;
+    td.className = "empty";
+    td.textContent = emptyMessage;
+    tr.append(td);
+    tbody.append(tr);
+    return;
+  }
+  rows.forEach(item => {
+    const tr = document.createElement("tr");
+    rowBuilder(item).forEach((value, index) => {
+      const td = document.createElement("td");
+      td.textContent = String(value ?? "");
+      if (index === headersCount - 1) td.className = "align-right";
+      tr.append(td);
+    });
+    tbody.append(tr);
+  });
+}
+
+function renderReportDailyChart(items) {
+  const host = $("#report-daily-chart");
+  host.replaceChildren();
+  if (!items || !items.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty";
+    empty.textContent = "No daily sales for the selected filters.";
+    host.append(empty);
+    return;
+  }
+  const max = Math.max(...items.map(item => Number(item.sales)), 1);
+  const chart = document.createElement("div");
+  chart.className = "sales-bar-chart report-sales-bars";
+  items.forEach(item => {
+    const column = document.createElement("div");
+    column.className = "sales-bar-column";
+    const value = document.createElement("span");
+    value.className = "sales-bar-value";
+    value.textContent = Number(item.sales) ? rupees(item.sales) : "";
+    const track = document.createElement("div");
+    track.className = "sales-bar-track";
+    const bar = document.createElement("div");
+    bar.className = "sales-bar";
+    bar.style.height = Math.max(3, Number(item.sales) / max * 100) + "%";
+    track.append(bar);
+    const label = document.createElement("small");
+    label.textContent = new Date(item.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    column.title = item.date + " · " + rupees(item.sales) + " · " + item.orders + " orders";
+    column.append(value, track, label);
+    chart.append(column);
+  });
+  host.append(chart);
+}
+
+function renderReportComparison(comparison) {
+  const host = $("#report-comparison");
+  host.replaceChildren();
+  const label = document.createElement("span");
+  label.textContent = "Compared with " + comparison.from_date + " to " + comparison.to_date;
+  const value = document.createElement("strong");
+  value.textContent = rupees(comparison.sales) + " · " + comparison.order_count + " orders";
+  const change = document.createElement("b");
+  if (comparison.sales_change_percent === null) {
+    change.textContent = "No previous-period sales";
+    change.className = "neutral";
+  } else {
+    const percent = Number(comparison.sales_change_percent);
+    change.textContent = (percent > 0 ? "↑ " : percent < 0 ? "↓ " : "") + Math.abs(percent).toFixed(1) + "%";
+    change.className = percent > 0 ? "positive" : percent < 0 ? "negative" : "neutral";
+  }
+  host.append(label, value, change);
+}
+
 async function loadSalesReport() {
   if (!activeBusiness) return;
   const params = new URLSearchParams();
   if ($("#report-from").value) params.set("from_date", $("#report-from").value);
   if ($("#report-to").value) params.set("to_date", $("#report-to").value);
   if ($("#report-branch").value) params.set("branch_id", $("#report-branch").value);
+  if ($("#report-product").value) params.set("product_id", $("#report-product").value);
+  if ($("#report-category").value) params.set("category", $("#report-category").value);
+  if ($("#report-employee").value) params.set("employee_id", $("#report-employee").value);
+  if ($("#report-payment").value) params.set("payment_method", $("#report-payment").value);
+  if ($("#report-customer").value.trim()) params.set("customer_search", $("#report-customer").value.trim());
+
   try {
     const report = await api("/businesses/" + activeBusiness.id + "/reports/sales?" + params.toString());
+    populateReportFilterOptions(report);
     $("#report-orders").textContent = String(report.order_count);
     $("#report-subtotal").textContent = rupees(report.subtotal);
     $("#report-tax").textContent = rupees(report.tax_total);
+    $("#report-discount").textContent = rupees(report.discount_total);
     $("#report-total").textContent = rupees(report.gross_sales);
     $("#report-average").textContent = rupees(report.average_order_value);
-    const branchHost = $("#report-branches");
-    branchHost.replaceChildren();
-    if (!report.by_branch.length) {
-      const p = document.createElement("p"); p.className = "empty"; p.textContent = "No sales in this period."; branchHost.append(p);
-    } else report.by_branch.forEach(item => {
-      const p = document.createElement("p");
-      const label = document.createElement("span"); label.textContent = item.branch_name + " · " + item.orders + " orders";
-      const strong = document.createElement("strong"); strong.textContent = rupees(item.sales);
-      p.append(label, strong); branchHost.append(p);
-    });
-    const paymentHost = $("#report-payments");
-    paymentHost.replaceChildren();
-    if (!report.by_payment_method.length) {
-      const p = document.createElement("p"); p.className = "empty"; p.textContent = "No payments in this period."; paymentHost.append(p);
-    } else report.by_payment_method.forEach(item => {
-      const p = document.createElement("p");
-      const label = document.createElement("span"); label.textContent = item.method.toUpperCase();
-      const strong = document.createElement("strong"); strong.textContent = rupees(item.amount);
-      p.append(label, strong); paymentHost.append(p);
-    });
-    setReportRows("#report-daily", ["DATE", "ORDERS", "SALES"], report.daily.map(item => [item.date, String(item.orders), rupees(item.sales)]));
-    posMessage("#reports-message", "Report updated.", "success");
+    $("#report-received").textContent = rupees(report.amount_received);
+    $("#report-points").textContent = Number(report.loyalty_points_earned || 0).toLocaleString("en-IN") + " / " + Number(report.loyalty_points_redeemed || 0).toLocaleString("en-IN");
+    renderReportComparison(report.comparison);
+
+    renderReportBars("#report-branches", sortedReportItems(report.by_branch), "branch_name", "sales", item => item.orders + " orders");
+    renderReportBars("#report-payments", sortedReportItems(report.by_payment_method), "method", "amount", () => "Payment received");
+    $("#report-payments").querySelectorAll(".report-bar-head strong").forEach(node => { node.textContent = node.textContent.toUpperCase(); });
+    renderReportBars("#report-categories", sortedReportItems(report.by_category), "category", "sales", item => item.units_sold + " units · " + item.orders + " orders");
+    renderReportBars("#report-employees", sortedReportItems(report.by_employee), "employee_name", "sales", item => item.orders + " orders");
+
+    const productRows = sortedReportItems(report.by_product);
+    setReportRows("#report-products", productRows, 5, "No product sales for these filters.", item => [
+      item.product_name,
+      item.sku,
+      Number(item.units_sold).toLocaleString("en-IN", { maximumFractionDigits: 0 }),
+      item.orders,
+      rupees(item.sales),
+    ]);
+    const customerRows = sortedReportItems(report.by_customer);
+    setReportRows("#report-customers", customerRows, 4, "No customer sales for these filters.", item => [
+      item.customer_name,
+      item.customer_mobile || "—",
+      item.orders,
+      rupees(item.sales),
+    ]);
+    renderReportDailyChart(report.daily);
+    setReportRows("#report-daily", report.daily, 3, "No daily sales for these filters.", item => [
+      item.date,
+      item.orders,
+      rupees(item.sales),
+    ]);
+    posMessage("#reports-message", "Report updated using saved transaction data.", "success");
   } catch (error) {
     posMessage("#reports-message", error.message, "error");
   }
@@ -995,4 +1171,25 @@ $("#pos-payment-method").addEventListener("change", updatePaymentSummary);
 $("#pos-checkout").addEventListener("click", completePosSale);
 $("#sales-refresh").addEventListener("click", loadSalesHistory);
 $("#reports-refresh").addEventListener("click", loadSalesReport);
+$("#report-clear-filters").addEventListener("click", () => {
+  ["#report-branch", "#report-product", "#report-category", "#report-employee", "#report-payment", "#report-customer"].forEach(selector => {
+    $(selector).value = "";
+  });
+  $("#report-sort").value = "sales_desc";
+  const today = posToday();
+  $("#report-from").value = today;
+  $("#report-to").value = today;
+  loadSalesReport();
+});
+["#report-branch", "#report-product", "#report-category", "#report-employee", "#report-payment", "#report-sort"].forEach(selector => {
+  $(selector).addEventListener("change", loadSalesReport);
+});
+["#report-from", "#report-to"].forEach(selector => {
+  $(selector).addEventListener("change", loadSalesReport);
+});
+let reportCustomerTimer = null;
+$("#report-customer").addEventListener("input", () => {
+  if (reportCustomerTimer) window.clearTimeout(reportCustomerTimer);
+  reportCustomerTimer = window.setTimeout(loadSalesReport, 300);
+});
 $("#pos-print-receipt").addEventListener("click", () => window.print());
