@@ -68,6 +68,11 @@ def get_membership(db: Session, user: User, business_id: uuid.UUID) -> BusinessM
     membership = db.scalar(query)
     if membership is None:
         raise HTTPException(status_code=404, detail="Business not found.")
+    membership._auth_user_context = (
+        scoped_business_id,
+        getattr(user, "auth_scope_branch_id", None),
+        owner_access is True,
+    )
     return membership
 
 
@@ -90,7 +95,7 @@ def ensure_branch_access(db: Session, membership: BusinessMembership, branch_id:
         if access is None:
             raise HTTPException(status_code=403, detail="You do not have access to this branch.")
     if user_context is not None:
-        active_business_id, active_branch_id = user_context
+        active_business_id, active_branch_id, owner_access = user_context
         if active_business_id is not None and active_business_id != membership.business_id:
             raise HTTPException(status_code=403, detail="This login is restricted to another business.")
         if active_branch_id is not None and active_branch_id != branch_id:
