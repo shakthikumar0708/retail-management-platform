@@ -35,5 +35,5 @@ def decode_access_token(token: str) -> dict:
     return jwt.decode(
         token, settings.jwt_secret_key, algorithms=["HS256"],
         issuer=settings.jwt_issuer, audience=settings.jwt_audience,
-        options={"require": ["exp", "iat", "nbf", "sub", "ver", "jti"]},
+        options={"require": ["exp", "iat", "nbf", "sub", "ver", "jti", "owner_access", "business_id", "branch_id"]},
     )
