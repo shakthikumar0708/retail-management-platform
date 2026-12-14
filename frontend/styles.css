@@ -112,3 +112,8 @@
   .redeem-points-row{align-items:flex-start!important;flex-direction:column}
   .redeem-points-row small{text-align:left}
 }
+
+/* Persistent owner / branch login context and branch ID sharing */
+.login-scope-help{font-size:10px;line-height:1.6;padding:9px 11px;border-radius:7px;background:#f5f4ff;color:#6e68a5}
+.branch-id{font:9px ui-monospace,Consolas,monospace!important;overflow-wrap:anywhere;color:#7c8495!important;background:#f8f9fc;border-radius:6px;padding:7px!important;width:100%!important;line-height:1.5}
+.branch-copy-id{justify-self:start;padding:7px 10px;font-size:9px}
