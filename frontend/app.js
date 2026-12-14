@@ -51,7 +51,7 @@ function activateWorkspacePage() {
   const pageId = window.location.hash.replace(/^#/, "");
   const activePage = WORKSPACE_PAGES[pageId] ? pageId : "pos";
   if (window.location.hash !== "#" + activePage) {
-    window.location.hash = activePage;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + activePage);
   }
 
   document.querySelectorAll(".main-panel > .section").forEach(section => {
@@ -71,7 +71,15 @@ function activateWorkspacePage() {
   window.scrollTo(0, 0);
 }
 
-window.addEventListener("hashchange", activateWorkspacePage);
+window.addEventListener("popstate", activateWorkspacePage);
+document.querySelectorAll(".sidebar nav a").forEach(link => {
+  link.addEventListener("click", event => {
+    event.preventDefault();
+    const pageId = link.getAttribute("href").slice(1);
+    window.history.pushState(null, "", "#" + pageId);
+    activateWorkspacePage();
+  });
+});
 
 function showWorkspace() {
   authScreen.classList.add("hidden");
