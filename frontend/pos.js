@@ -291,6 +291,19 @@ function clearMembershipCard() {
   posMessage("#pos-message", "Membership card cleared.", "info");
 }
 
+window.resetPosForBusiness = function() {
+  posCart.clear();
+  posCheckoutKey = null;
+  posInventory = [];
+  clearMembershipCard();
+  $("#pos-receipt").classList.add("hidden");
+  $("#pos-payment-reference").value = "";
+  $("#pos-payment-method").value = "cash";
+  $("#pos-payment-amount").value = "0.00";
+  renderPosProducts();
+  updatePosCart();
+};
+
 function newPosIdempotencyKey() {
   if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
   const bytes = new Uint8Array(16);
@@ -396,7 +409,8 @@ function renderReceipt(sale) {
     ["Amount received", rupees(sale.amount_received)],
     ["Change to return", rupees(sale.change_due)],
     ...(sale.loyalty_points_redeemed ? [["Points redeemed", String(sale.loyalty_points_redeemed)]] : []),
-    ...(sale.loyalty_points_earned ? [["Points earned", String(sale.loyalty_points_earned)]] : [])
+    ...(sale.loyalty_points_earned ? [["Points earned", String(sale.loyalty_points_earned)]] : []),
+    ...(sale.membership_card_code ? [["Points balance", String(sale.customer_points_balance ?? 0)]] : [])
   ].forEach(([label, value]) => {
     const line = document.createElement("p");
     const left = document.createElement("span"); left.textContent = label;
