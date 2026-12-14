@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
   <title>RetailOS — Secure workspace</title>
-  <link rel="stylesheet" href="styles.css">\n  <link rel="stylesheet" href="master-admin.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="master-admin.css">
 </head>
 <body>
   <main id="auth-screen" class="auth-shell">
@@ -386,7 +387,7 @@
 
       <section id="team" class="section">
         <div class="section-heading"><div><p class="eyebrow">PEOPLE & PERMISSIONS</p><h2>Team access</h2><p class="muted">Invite managers or cashiers to only the branches they are allowed to use.</p></div></div>
-        <div class="panel owner-only hidden"><div class="panel-title"><div><h3>Invite a team member</h3><p class="muted">The invitation is valid for 48 hours and can be used once.</p></div><span class="access-pill">OWNER</span></div>
+        <div class="panel hidden"><div class="panel-title"><div><h3>Invite a team member</h3><p class="muted">Account creation is managed centrally by the Master Admin.</p></div><span class="access-pill">MASTER ADMIN</span></div>
           <form id="invite-form" class="inline-form"><label>Email address<input name="email" type="email" required maxlength="320" placeholder="employee@example.com"></label><label>Role<select name="role"><option value="manager">Manager</option><option value="cashier">Cashier</option></select></label><label>Branch access<select id="invite-branches" name="branch_ids" multiple required></select></label><button class="primary" type="submit">Create invitation</button></form>
           <div id="invite-result" class="invite-result hidden"><strong>One-time invitation token</strong><p>Share it privately with the invited person. It will not be displayed again.</p><code id="invite-token"></code><button id="copy-invite" class="secondary" type="button">Copy token</button></div>
         </div>
@@ -395,7 +396,8 @@
       <footer>RetailOS · Workspace · Every sale is validated by the API and recorded in the business audit log.</footer>
     </section>
   </main>
-  <script src="app.js"></script>\n  <script src="master-admin.js"></script>
+  <script src="app.js"></script>
+  <script src="master-admin.js"></script>
   <script src="pos.js"></script>
   <script src="customers.js"></script>
   <script src="dashboard.js"></script>
