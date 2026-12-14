@@ -14,7 +14,10 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .dependencies import ensure_branch_access, get_current_user, get_membership, require_permission, scoped_branch_ids
-from .models import AuditLog, Branch, BranchInventory, Business, Product, Sale, SaleItem, SalePayment, User
+from .models import (
+    AuditLog, Branch, BranchInventory, Business, Customer, CustomerPointsLedger,
+    Product, Sale, SaleItem, SalePayment, User,
+)
 from .schemas import SaleCreate
 
 router = APIRouter(prefix="/api/v1/businesses/{business_id}", tags=["sales"])
@@ -22,6 +25,8 @@ Db = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
+POINT_DISCOUNT = Decimal("0.10")  # 100 points = ₹10
+RUPEES_PER_POINT = Decimal("100")  # 1 point for every ₹100 paid
 
 
 def money(value: Decimal) -> Decimal:
@@ -55,11 +60,18 @@ def sale_payload(db: Session, sale: Sale, include_lines: bool = True) -> dict:
         "branch_id": str(sale.branch_id),
         "branch_name": branch.name if branch else "Branch",
         "invoice_number": sale.invoice_number,
+        "customer_id": str(sale.customer_id) if sale.customer_id else None,
+        "membership_card_code": sale.membership_card_code,
         "customer_name": sale.customer_name,
         "customer_mobile": sale.customer_mobile,
         "subtotal": str(sale.subtotal),
         "tax_total": str(sale.tax_total),
+        "discount_amount": str(sale.discount_amount),
+        "loyalty_points_redeemed": sale.loyalty_points_redeemed,
+        "loyalty_points_earned": sale.loyalty_points_earned,
         "grand_total": str(sale.grand_total),
+        "amount_received": str(sale.amount_received),
+        "change_due": str(sale.change_due),
         "status": sale.status,
         "created_by": creator.full_name if creator else "Staff",
         "created_at": sale.created_at.isoformat() if sale.created_at else None,
@@ -85,6 +97,7 @@ def sale_payload(db: Session, sale: Sale, include_lines: bool = True) -> dict:
         result["payments"] = [{
             "method": payment.method,
             "amount": str(payment.amount),
+            "tendered_amount": str(payment.tendered_amount),
             "reference": payment.reference,
         } for payment in payments]
     return result
@@ -122,6 +135,17 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
         if previous.request_hash != request_hash:
             raise HTTPException(status_code=409, detail="This checkout key was already used for a different sale.")
         return sale_payload(db, previous)
+
+    customer = None
+    if payload.membership_card_code:
+        customer = db.scalar(select(Customer).where(
+            Customer.business_id == business_id,
+            Customer.card_code == payload.membership_card_code.strip().upper(),
+        ).with_for_update())
+        if customer is None or customer.status != "active":
+            raise HTTPException(status_code=404, detail="Membership card was not found or is not active in this business.")
+    elif payload.redeem_points:
+        raise HTTPException(status_code=422, detail="Enter a valid membership card before redeeming points.")
 
     # Combine repeated cart rows before stock validation and invoice creation.
     requested: dict[uuid.UUID, Decimal] = {}
@@ -167,13 +191,41 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
             "tax": line_tax, "total": line_total,
         })
 
-    grand_total = money(subtotal_total + tax_total)
-    paid_total = money(sum((payment.amount for payment in payload.payments), ZERO))
-    if paid_total != grand_total:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Payment total must equal the invoice total of {grand_total}.",
-        )
+    before_discount = money(subtotal_total + tax_total)
+    if payload.redeem_points and customer is None:
+        raise HTTPException(status_code=422, detail="Enter a valid membership card before redeeming points.")
+    if customer and payload.redeem_points > customer.points_balance:
+        raise HTTPException(status_code=409, detail=f"This member has only {customer.points_balance} points available.")
+
+    discount_total = money(POINT_DISCOUNT * payload.redeem_points)
+    if discount_total >= before_discount and payload.redeem_points:
+        raise HTTPException(status_code=422, detail="Points cannot reduce this bill to zero. Redeem fewer points.")
+    grand_total = money(before_discount - discount_total)
+    if grand_total <= ZERO:
+        raise HTTPException(status_code=422, detail="Sale total must be greater than zero.")
+
+    tendered_total = money(sum((payment.amount for payment in payload.payments), ZERO))
+    if len(payload.payments) == 1:
+        tender = payload.payments[0]
+        if tendered_total < grand_total:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Amount received is below the bill total. Balance due: {money(grand_total - tendered_total)}.",
+            )
+        if tender.method != "cash" and tendered_total != grand_total:
+            raise HTTPException(status_code=422, detail="UPI and card payments must match the exact bill total.")
+        change_due = money(tendered_total - grand_total) if tender.method == "cash" else ZERO
+        payment_records = [(tender, grand_total)]
+    else:
+        if tendered_total != grand_total:
+            raise HTTPException(status_code=422, detail="For split payments, the total of all payment amounts must exactly match the bill.")
+        change_due = ZERO
+        payment_records = [(payment, payment.amount) for payment in payload.payments]
+
+    points_earned = int(grand_total // RUPEES_PER_POINT) if customer else 0
+    customer_name = customer.full_name if customer else payload.customer_name
+    customer_mobile = customer.mobile if customer else payload.customer_mobile
+    card_code = customer.card_code if customer else None
 
     now = datetime.now(timezone.utc)
     invoice_number = f"INV-{now.strftime('%Y%m%d')}-{secrets.token_hex(4).upper()}"
@@ -184,11 +236,18 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
         invoice_number=invoice_number,
         idempotency_key=key,
         request_hash=request_hash,
-        customer_name=payload.customer_name,
-        customer_mobile=payload.customer_mobile,
+        customer_id=customer.id if customer else None,
+        membership_card_code=card_code,
+        customer_name=customer_name,
+        customer_mobile=customer_mobile,
         subtotal=subtotal_total,
         tax_total=tax_total,
+        discount_amount=discount_total,
+        loyalty_points_redeemed=payload.redeem_points,
+        loyalty_points_earned=points_earned,
         grand_total=grand_total,
+        amount_received=tendered_total,
+        change_due=change_due,
         status="paid",
     )
     db.add(sale)
@@ -205,16 +264,37 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
             tax_rate=product.tax_rate, subtotal=item["subtotal"],
             tax_amount=item["tax"], line_total=item["total"],
         ))
+
     db.add_all([
         SalePayment(
             business_id=business_id, sale_id=sale.id, method=payment.method,
-            amount=payment.amount, reference=payment.reference,
-        ) for payment in payload.payments
+            amount=applied_amount, tendered_amount=payment.amount, reference=payment.reference,
+        ) for payment, applied_amount in payment_records
     ])
+
+    if customer:
+        customer.points_balance = customer.points_balance - payload.redeem_points + points_earned
+        if payload.redeem_points:
+            db.add(CustomerPointsLedger(
+                business_id=business_id, customer_id=customer.id, sale_id=sale.id,
+                entry_type="redeem", points_delta=-payload.redeem_points,
+                description=f"Redeemed {payload.redeem_points} points on invoice {invoice_number}",
+            ))
+        if points_earned:
+            db.add(CustomerPointsLedger(
+                business_id=business_id, customer_id=customer.id, sale_id=sale.id,
+                entry_type="earn", points_delta=points_earned,
+                description=f"Earned {points_earned} points on invoice {invoice_number}",
+            ))
+
     db.add(AuditLog(
         business_id=business_id, actor_user_id=user.id, branch_id=payload.branch_id,
         action="sale.completed", entity_type="sale", entity_id=sale.id,
-        metadata_json={"invoice_number": invoice_number, "grand_total": str(grand_total)},
+        metadata_json={
+            "invoice_number": invoice_number, "grand_total": str(grand_total),
+            "discount_amount": str(discount_total), "loyalty_points_redeemed": payload.redeem_points,
+            "loyalty_points_earned": points_earned, "change_due": str(change_due),
+        },
     ))
     try:
         db.commit()
@@ -272,6 +352,7 @@ def sales_report(
         func.count(Sale.id),
         func.coalesce(func.sum(Sale.subtotal), 0),
         func.coalesce(func.sum(Sale.tax_total), 0),
+        func.coalesce(func.sum(Sale.discount_amount), 0),
         func.coalesce(func.sum(Sale.grand_total), 0),
     ).where(*conditions)).one()
     daily_rows = db.execute(select(
@@ -285,11 +366,12 @@ def sales_report(
         SalePayment.method, func.coalesce(func.sum(SalePayment.amount), 0)
     ).join(Sale, (Sale.id == SalePayment.sale_id) & (Sale.business_id == SalePayment.business_id))
      .where(*conditions).group_by(SalePayment.method)).all()
-    count, subtotal, tax_total, grand_total = totals
+    count, subtotal, tax_total, discount_total, grand_total = totals
     return {
         "order_count": int(count),
         "subtotal": str(money(Decimal(subtotal))),
         "tax_total": str(money(Decimal(tax_total))),
+        "discount_total": str(money(Decimal(discount_total))),
         "gross_sales": str(money(Decimal(grand_total))),
         "average_order_value": str(money(Decimal(grand_total) / count)) if count else "0.00",
         "daily": [{"date": str(day), "orders": int(orders), "sales": str(money(Decimal(amount)))} for day, orders, amount in daily_rows],
