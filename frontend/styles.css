@@ -763,3 +763,143 @@ footer { padding: 25px 0 10px; color: #9aa6b7; text-align: center; font-size: 10
   .pos-summary-card { position: static; }
   .pos-summary-body { max-height: none; overflow: visible; }
 }
+
+
+/* Multiple parked POS bills: each tab retains its own cart, customer, branch and tender draft. */
+.pos-transaction-tabs {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+.pos-tabs-list {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.pos-transaction-tab {
+  min-width: 128px;
+  max-width: 210px;
+  display: flex;
+  align-items: stretch;
+  border: 1px solid #e5ebf4;
+  border-radius: 9px;
+  background: #f8fafd;
+}
+.pos-transaction-tab.active {
+  border-color: #76a7ef;
+  background: #eef5ff;
+  box-shadow: inset 0 -2px #3476dc;
+}
+.pos-tab-select {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 0;
+  background: transparent;
+  color: #344761;
+  text-align: left;
+}
+.pos-tab-select strong {
+  overflow: hidden;
+  color: #354b68;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pos-transaction-tab.active .pos-tab-select strong { color: #245fba; }
+.pos-tab-select small { color: #8594a8; font-size: 9px; }
+.pos-tab-close {
+  width: 29px;
+  flex: none;
+  border: 0;
+  border-left: 1px solid #e8edf5;
+  border-radius: 0 8px 8px 0;
+  background: transparent;
+  color: #8d9aae;
+  font-size: 17px;
+}
+.pos-tab-close:hover { background: #fff0f0; color: #bd5960; }
+.pos-add-tab {
+  min-height: 38px;
+  flex: none;
+  padding: 8px 12px;
+  border: 1px dashed #9bb9e7;
+  border-radius: 8px;
+  background: #f4f8ff;
+  color: #2f6dc6;
+  font-size: 10px;
+  font-weight: 800;
+}
+.pos-add-tab:hover { background: #eaf2ff; }
+.pos-add-tab:disabled { opacity: .45; }
+
+/* Receipt is a separate route, so it never appears beneath the editable POS form. */
+.receipt-page { max-width: 1180px; margin: 0 auto 30px; }
+.receipt-page-toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 5px 0 18px;
+}
+.receipt-page-toolbar h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 800 23px Manrope, sans-serif;
+}
+.receipt-page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.receipt-page .pos-receipt {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: clamp(18px, 3vw, 34px);
+  border-radius: 15px;
+  box-shadow: 0 14px 38px rgba(24, 43, 75, .08);
+}
+.receipt-page .receipt-head { padding-bottom: 18px; }
+.receipt-page .receipt-head h2 { color: #1f3048; font: 800 24px Manrope, sans-serif; }
+.receipt-page .receipt-meta { margin-top: 20px; padding: 12px; border-radius: 8px; background: #f7f9fc; color: #5d6e86; }
+.receipt-page #pos-receipt-details > p { color: #66758a; font-size: 12px; }
+.receipt-page #pos-receipt-details table { margin-top: 18px; }
+.receipt-page #pos-receipt-details th { padding: 14px 12px; }
+.receipt-page #pos-receipt-details td { padding: 14px 12px; }
+.receipt-page .receipt-totals { max-width: 410px; margin-top: 22px; padding: 14px 17px; border-radius: 10px; background: #f8fafd; }
+.receipt-page .receipt-totals p { padding: 4px 0; }
+.receipt-page .receipt-totals p:nth-last-child(1) strong { color: #1e5fc2; font-size: 17px; }
+.receipt-page .receipt-payment { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
+.receipt-page-footer { display: flex; justify-content: flex-end; margin-top: 22px; }
+.receipt-drafts-note { max-width: 980px; margin: 13px auto; color: #7e8ea4; font-size: 11px; text-align: right; }
+#receipt-status { max-width: 980px; margin: 14px auto 0; padding: 10px 12px; border-radius: 8px; background: #eff9f3; }
+
+@media (max-width: 780px) {
+  .pos-transaction-tabs { align-items: stretch; flex-direction: column; }
+  .pos-tabs-list { width: 100%; min-height: 58px; }
+  .pos-transaction-tab { min-width: 118px; }
+  .pos-add-tab { width: 100%; }
+  .receipt-page-toolbar { align-items: stretch; flex-direction: column; }
+  .receipt-page-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .receipt-page .pos-receipt { padding: 15px; }
+  .receipt-page .receipt-totals { max-width: none; }
+}
+@media print {
+  body * { visibility: hidden !important; }
+  #receipt-view, #receipt-view * { visibility: visible !important; }
+  #receipt-view { position: absolute; inset: 0; display: block !important; width: 100%; margin: 0; padding: 0; background: #fff; }
+  #receipt-view .receipt-page-toolbar,
+  #receipt-view .receipt-drafts-note,
+  #receipt-view #receipt-status,
+  #receipt-view #pos-print-receipt { display: none !important; }
+  #receipt-view .pos-receipt { position: static; width: 100%; max-width: none; padding: 0; border: 0; box-shadow: none; }
+}
