@@ -903,3 +903,31 @@ footer { padding: 25px 0 10px; color: #9aa6b7; text-align: center; font-size: 10
   #receipt-view #pos-print-receipt { display: none !important; }
   #receipt-view .pos-receipt { position: static !important; inset: auto !important; width: 100%; max-width: none; padding: 0; border: 0; box-shadow: none; }
 }
+
+
+/* Quick jump to the checkout/cart panel from the POS header. */
+.terminal-action-cart {
+  background: #253f67;
+  color: #fff;
+}
+.terminal-action-cart:hover {
+  background: #1b3154;
+  transform: translateY(-1px);
+}
+.terminal-action-cart span {
+  min-width: 19px;
+  height: 19px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: #fff;
+  color: #244d84;
+  font-size: 9px;
+  font-weight: 800;
+}
+.pos-summary-card { scroll-margin-top: 92px; }
+@media (max-width: 560px) {
+  .terminal-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .terminal-action-cart { min-width: 0; }
+}
