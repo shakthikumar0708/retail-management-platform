@@ -148,3 +148,23 @@ The initial MVP loyalty rule is fixed:
 For a single `cash` payment, the `amount` in the payment request is the amount received from the customer and may exceed the bill total. The API stores the amount applied to the invoice separately from the tendered amount and returns `change_due` in the sale response. For `upi` and `card`, the amount must equal the exact bill total. Split tenders must add up exactly to the bill total; overpayment/change is currently supported only for a single cash tender.
 
 The sale response includes `subtotal`, `tax_total`, `discount_amount`, `grand_total`, `amount_received`, `change_due`, `loyalty_points_redeemed` and `loyalty_points_earned`.
+
+## Persistent login session
+
+- Successful registration, login and invitation acceptance set a refresh cookie named retailos_refresh.
+- The cookie is HttpOnly, SameSite=Lax, Secure in production, scoped to /api/v1/auth, and defaults to a 30-day rolling lifetime.
+- POST /api/v1/auth/refresh rotates the cookie value and returns a fresh short-lived access token. Only a hash of each refresh token is stored.
+- POST /api/v1/auth/logout revokes all active sessions for the account and increments the user token version.
+- The browser restores the session after page reload using the refresh cookie. The access token is kept in memory only.
+
+## Owner-wide and branch-specific login
+
+POST /api/v1/auth/login accepts email, password and optional branch_id.
+
+- Owner: leave branch_id empty. The login is owner-wide and lists all branches in businesses where the user has an owner membership. Supplying one of the owner's branch IDs still gives owner-wide access.
+- Manager/cashier: branch_id is required. The branch must be active and the user must have an active membership plus an explicit UserBranchAccess assignment for that branch.
+- The signed access token contains the selected business and branch. Business membership, branch list, inventory, sales and report endpoints enforce that scope on the server.
+- A branch user must sign out and sign in again with another assigned branch ID to change their active store.
+- Product catalogue and customer/membership directory remain business-wide shared resources; branch stock, sales and reports are store-scoped.
+
+The GET /api/v1/auth/me response includes access_mode (owner_all_branches or single_branch) and, for a branch login, active_branch_id.
