@@ -213,8 +213,8 @@ def test_cashier_can_sell_only_at_an_assigned_branch(client):
     assert second_branch.status_code == 201
     second_branch_id = second_branch.json()["id"]
     invite = client.post(
-        f"/api/v1/businesses/{business_id}/members/invitations",
-        headers=token_headers,
+        f"/api/v1/master/businesses/{business_id}/invitations",
+        headers=headers(owner["master_token"]),
         json={"email": "pos-cashier@example.com", "role": "cashier", "branch_ids": [owner["first_branch"]["id"]]},
     )
     assert invite.status_code == 201
