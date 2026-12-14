@@ -212,3 +212,97 @@ def test_cashier_can_sell_only_at_an_assigned_branch(client):
         },
     )
     assert allowed.status_code == 201, allowed.text
+
+
+def test_membership_card_points_redemption_and_cash_change(client):
+    owner = register_owner(client, "loyalty-owner@example.com")
+    business_id = owner["business"]["id"]
+    token_headers = headers(owner["access_token"])
+
+    customer_response = client.post(
+        f"/api/v1/businesses/{business_id}/customers",
+        headers=token_headers,
+        json={"full_name": "Loyalty Customer", "mobile": "9876501234"},
+    )
+    assert customer_response.status_code == 201, customer_response.text
+    customer = customer_response.json()
+    assert customer["card_code"].startswith("RMC-")
+    assert "Loyalty Customer" not in customer["card_code"]
+    assert "9876501234" not in customer["card_code"]
+    assert customer["points_balance"] == 0
+
+    card_lookup = client.get(
+        f"/api/v1/businesses/{business_id}/customers/card/{customer['card_code']}",
+        headers=token_headers,
+    )
+    assert card_lookup.status_code == 200
+    assert card_lookup.json()["id"] == customer["id"]
+
+    product_id = make_product_and_stock(client, owner, quantity="200")
+    sale_url = f"/api/v1/businesses/{business_id}/sales"
+
+    # Earn 1 point per ₹100 paid: ₹10,500 earns 105 points.
+    first_sale = client.post(sale_url, headers=token_headers, json={
+        "branch_id": owner["first_branch"]["id"],
+        "idempotency_key": str(uuid4()),
+        "membership_card_code": customer["card_code"],
+        "items": [{"product_id": product_id, "quantity": "100"}],
+        "payments": [{"method": "cash", "amount": "10510.00"}],
+    })
+    assert first_sale.status_code == 201, first_sale.text
+    first = first_sale.json()
+    assert first["grand_total"] == "10500.00"
+    assert first["amount_received"] == "10510.00"
+    assert first["change_due"] == "10.00"
+    assert first["loyalty_points_earned"] == 105
+    assert first["customer_points_balance"] == 105
+    assert first["payments"][0]["amount"] == "10500.00"
+    assert first["payments"][0]["tendered_amount"] == "10510.00"
+
+    # Redeem 100 points for ₹10 off. Cash received is ₹100; ₹5 is returned.
+    second_sale = client.post(sale_url, headers=token_headers, json={
+        "branch_id": owner["first_branch"]["id"],
+        "idempotency_key": str(uuid4()),
+        "membership_card_code": customer["card_code"],
+        "redeem_points": 100,
+        "items": [{"product_id": product_id, "quantity": "1"}],
+        "payments": [{"method": "cash", "amount": "100.00"}],
+    })
+    assert second_sale.status_code == 201, second_sale.text
+    second = second_sale.json()
+    assert second["subtotal"] == "100.00"
+    assert second["tax_total"] == "5.00"
+    assert second["discount_amount"] == "10.00"
+    assert second["grand_total"] == "95.00"
+    assert second["loyalty_points_redeemed"] == 100
+    assert second["loyalty_points_earned"] == 0
+    assert second["amount_received"] == "100.00"
+    assert second["change_due"] == "5.00"
+    assert second["customer_points_balance"] == 5
+
+    refreshed = client.get(
+        f"/api/v1/businesses/{business_id}/customers/card/{customer['card_code']}",
+        headers=token_headers,
+    )
+    assert refreshed.status_code == 200
+    assert refreshed.json()["points_balance"] == 5
+
+
+def test_member_card_is_not_visible_across_businesses(client):
+    first_owner = register_owner(client, "member-tenant-one@example.com")
+    second_owner = register_owner(client, "member-tenant-two@example.com")
+    first_business = first_owner["business"]["id"]
+    second_business = second_owner["business"]["id"]
+    created = client.post(
+        f"/api/v1/businesses/{first_business}/customers",
+        headers=headers(first_owner["access_token"]),
+        json={"full_name": "Tenant One Customer", "mobile": "9876501111"},
+    )
+    assert created.status_code == 201
+    card_code = created.json()["card_code"]
+
+    response = client.get(
+        f"/api/v1/businesses/{second_business}/customers/card/{card_code}",
+        headers=headers(second_owner["access_token"]),
+    )
+    assert response.status_code == 404
