@@ -379,7 +379,7 @@ def sales_report(
             SaleItem.business_id == business_id,
             SaleItem.sale_id == Sale.id,
             SaleItem.product_id == product_id,
-        ).exists()
+        ).correlate(Sale).exists()
         conditions.append(matching_product_sale)
 
     if category:
@@ -391,6 +391,7 @@ def sales_report(
                 SaleItem.sale_id == Sale.id,
                 Product.category.ilike(category.strip()),
             )
+            .correlate(Sale)
             .exists()
         )
         conditions.append(matching_category_sale)
@@ -403,7 +404,7 @@ def sales_report(
             SalePayment.business_id == business_id,
             SalePayment.sale_id == Sale.id,
             SalePayment.method == payment_method,
-        ).exists()
+        ).correlate(Sale).exists()
         conditions.append(matching_payment)
 
     if customer_search:
