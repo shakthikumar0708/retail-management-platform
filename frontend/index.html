@@ -243,15 +243,22 @@
             <label>Mobile number<input name="mobile" type="tel" required minlength="7" maxlength="20" placeholder="+91..."></label>
           </div>
           <button class="primary" type="submit">＋ Create membership card</button>
+          <div id="customer-duplicate-match" class="customer-duplicate-match hidden" role="status"></div>
           <div id="customer-created" class="member-created hidden"><strong>Membership card created</strong><div id="customer-card-created"></div><button id="copy-customer-card" class="secondary" type="button">Copy card number</button></div>
           <p id="customer-form-message" class="message" role="status"></p>
         </form>
         <div class="panel table-panel">
           <div class="table-title"><h3>Membership directory</h3><div class="customer-search"><input id="customer-search" type="search" placeholder="Search name, mobile or card number"><button id="customer-refresh" class="secondary" type="button">Refresh</button></div></div>
-          <div class="table-wrap"><table><thead><tr><th>CUSTOMER</th><th>MOBILE</th><th>MEMBERSHIP CARD</th><th>POINTS BALANCE</th><th>STATUS</th></tr></thead><tbody id="customer-rows"><tr><td colspan="5" class="empty">No customers loaded.</td></tr></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>CUSTOMER</th><th>MOBILE</th><th>MEMBERSHIP CARD</th><th>POINTS BALANCE</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="customer-rows"><tr><td colspan="6" class="empty">No customers loaded.</td></tr></tbody></table></div>
           <p id="customers-message" class="message" role="status"></p>
         </div>
-        <div class="panel permission-guide"><h3>Membership points</h3><div class="permission-grid"><div><strong>Earn points</strong><p>Earn 1 point for every ₹100 paid on a completed sale.</p></div><div><strong>Bill discount</strong><p>Redeem 100 points for ₹10 off a bill. Available points are checked by the server.</p></div><div><strong>Card number</strong><p>Unique random card code; customer name and mobile are stored separately.</p></div></div></div>
+        <div id="customer-points-panel" class="panel customer-points-panel">
+          <div class="panel-heading"><div><h3>Member points statement</h3><p class="muted">Select a member's View points action to see earned and redeemed points.</p></div><span id="points-current-balance" class="points-balance-pill">No member selected</span></div>
+          <div id="points-member-summary" class="points-member-summary empty">Choose a customer from the membership directory.</div>
+          <div class="table-wrap"><table><thead><tr><th>DATE</th><th>ACTIVITY</th><th>DETAILS</th><th>POINTS</th></tr></thead><tbody id="customer-points-rows"><tr><td colspan="4" class="empty">No member statement selected.</td></tr></tbody></table></div>
+          <p id="customer-points-message" class="message" role="status"></p>
+        </div>
+        <div class="panel permission-guide"><h3>Membership points rules</h3><div class="permission-grid"><div><strong>Earn points</strong><p>Earn 2% of the rounded bill total as points on a completed sale with a membership card.</p></div><div><strong>Bill discount</strong><p>Redeem 100 points for ₹10 off a bill. Available points are checked by the server.</p></div><div><strong>Whole-rupee total</strong><p>The final bill rounds up to the next rupee. For example, ₹3.30 and ₹3.70 both become ₹4.00.</p></div></div></div>
       </section>
 
       <section id="team" class="section">
