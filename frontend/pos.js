@@ -955,6 +955,9 @@ $("#pos-membership-card").addEventListener("keydown", event => {
   }
 });
 $("#pos-clear-member").addEventListener("click", clearMembershipCard);
+["#pos-customer-name", "#pos-customer-mobile", "#pos-payment-reference"].forEach(selector => {
+  $(selector).addEventListener("input", saveActivePosTransaction);
+});
 $("#pos-redeem-points").addEventListener("input", updatePosCart);
 $("#pos-payment-amount").addEventListener("input", updatePaymentSummary);
 $("#pos-payment-method").addEventListener("change", updatePaymentSummary);
