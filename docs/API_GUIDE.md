@@ -124,3 +124,27 @@ The detail response contains immutable item name/SKU/quantity/price/tax snapshot
 `GET /api/v1/businesses/{business_id}/reports/sales?from_date=YYYY-MM-DD&to_date=YYYY-MM-DD&branch_id=UUID`
 
 Returns order count, subtotal, tax, gross sales, average order value, daily totals, branch totals and payment-method totals. Omit `branch_id` to include all branches the signed-in user is allowed to access.
+
+## Customer membership cards
+
+All customer routes require a Bearer token, active business membership and the sales permission. Card records are business-scoped.
+
+- `POST /api/v1/businesses/{business_id}/customers` — body: `{"full_name":"Customer Name","mobile":"9876501234"}`. The server issues a random card code prefixed with `RMC-`.
+- `GET /api/v1/businesses/{business_id}/customers?search=name-or-mobile-or-card` — search the business's directory.
+- `GET /api/v1/businesses/{business_id}/customers/card/{card_code}` — look up a card for POS checkout.
+
+The card code is a random identifier and does not encode customer name or mobile data. A card lookup in another business returns 404.
+
+## Loyalty points
+
+The initial MVP loyalty rule is fixed:
+- Earn 1 point for every ₹100 paid after any point discount.
+- Redeem 100 points for ₹10 off the calculated bill total.
+- The API checks the customer's available balance, updates the balance and writes earn/redeem ledger rows in the same transaction as checkout.
+- This version supports points as bill discount. A configurable gift/reward catalogue is not implemented.
+
+## Cash tender and change
+
+For a single `cash` payment, the `amount` in the payment request is the amount received from the customer and may exceed the bill total. The API stores the amount applied to the invoice separately from the tendered amount and returns `change_due` in the sale response. For `upi` and `card`, the amount must equal the exact bill total. Split tenders must add up exactly to the bill total; overpayment/change is currently supported only for a single cash tender.
+
+The sale response includes `subtotal`, `tax_total`, `discount_amount`, `grand_total`, `amount_received`, `change_due`, `loyalty_points_redeemed` and `loyalty_points_earned`.
