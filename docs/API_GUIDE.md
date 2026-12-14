@@ -168,3 +168,10 @@ POST /api/v1/auth/login accepts email, password and optional branch_id.
 - Product catalogue and customer/membership directory remain business-wide shared resources; branch stock, sales and reports are store-scoped.
 
 The GET /api/v1/auth/me response includes access_mode (owner_all_branches or single_branch) and, for a branch login, active_branch_id.
+## Workspace dashboard and responsive POS
+
+The browser workspace has separate pages for Overview, Sales & POS, Sales History, Reports, Products, Inventory, Branches, Customers & Cards and Team Access. The Overview page is available to owner and manager roles and reads sales aggregates, recent sales and inventory through authenticated business APIs. Its values are scoped by the server to the signed-in business and allowed branch context.
+
+The POS screen supports scanner/keyboard input in the product search field. Pressing Enter adds an exact barcode, SKU or product-name match; ambiguous terms stay in the selectable product list. The bill table shows item, SKU, unit price, quantity, tax and line total. The checkout summary includes the membership card, points redemption, amount received and change due.
+
+Layout behavior: desktop uses a cart-and-summary two-column POS layout. At tablet widths the checkout summary moves below the cart. At mobile widths navigation moves to a horizontally scrollable bottom bar and forms/summary fields stack for narrow screens. Wide tables remain horizontally scrollable.
