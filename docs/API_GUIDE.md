@@ -138,7 +138,7 @@ The card code is a random identifier and does not encode customer name or mobile
 ## Loyalty points
 
 The initial MVP loyalty rule is fixed:
-- Earn 1 point for every ₹100 paid after any point discount.
+- Earn whole points equal to 2% of the final bill after points discount and whole-rupee round-up (rounded to the nearest whole point).
 - Redeem 100 points for ₹10 off the calculated bill total.
 - The API checks the customer's available balance, updates the balance and writes earn/redeem ledger rows in the same transaction as checkout.
 - This version supports points as bill discount. A configurable gift/reward catalogue is not implemented.
@@ -175,3 +175,18 @@ The browser workspace has separate pages for Overview, Sales & POS, Sales Histor
 The POS screen supports scanner/keyboard input in the product search field. Pressing Enter adds an exact barcode, SKU or product-name match; ambiguous terms stay in the selectable product list. The bill table shows item, SKU, unit price, quantity, tax and line total. The checkout summary includes the membership card, points redemption, amount received and change due.
 
 Layout behavior: desktop uses a cart-and-summary two-column POS layout. At tablet widths the checkout summary moves below the cart. At mobile widths navigation moves to a horizontally scrollable bottom bar and forms/summary fields stack for narrow screens. Wide tables remain horizontally scrollable.
+
+## Duplicate customer protection and member search
+
+- Customer mobile numbers are normalized to digits (common Indian leading +91 and leading 0 formats are normalized) and are unique within a business.
+- Attempting to create a second member with the same normalized mobile returns HTTP 409 and identifies the existing membership card.
+- The customer search endpoint searches name, mobile, canonical card number and preserved legacy card aliases.
+- Database migration 0005 merges existing duplicate customer records that share a normalized mobile into the earliest record. It transfers the point balance, points ledger and historical sales references to that record, and stores each previous card code as an alias so already-issued cards continue to work.
+- GET /api/v1/businesses/{business_id}/customers/{customer_id}/points returns the current member balance and the earn/redeem statement.
+
+## POS amount rounding
+
+- After tax and any membership points discount, the API rounds any fractional rupee upward to the next whole rupee. For example, ₹3.30 becomes ₹4.00 and ₹3.70 becomes ₹4.00.
+- round_off_amount is stored on the sale and returned by the sale detail response and printed receipt.
+- Member points earned are 2% of the final rounded payable total, rounded to the nearest whole point. A sale without a member does not earn loyalty points.
+- The redemption value remains 100 points = ₹10 off. The server validates the balance and writes the earn/redeem ledger in the same transaction as checkout.
