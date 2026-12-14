@@ -268,3 +268,28 @@ class CustomerPointsLedger(Base):
     points_delta: Mapped[int] = mapped_column(nullable=False)
     description: Mapped[str] = mapped_column(String(240), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AuthSession(Base):
+    __tablename__ = "auth_sessions"
+    __table_args__ = (
+        UniqueConstraint("refresh_token_hash", name="uq_auth_session_refresh_hash"),
+        ForeignKeyConstraint(["business_id", "branch_id"], ["branches.business_id", "branches.id"]),
+        Index("ix_auth_sessions_user_expiry", "user_id", "expires_at"),
+        CheckConstraint(
+            "(owner_access = true AND business_id IS NULL AND branch_id IS NULL) OR "
+            "(owner_access = false AND business_id IS NOT NULL AND branch_id IS NOT NULL)",
+            name="ck_auth_session_scope",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    refresh_token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    business_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    branch_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    owner_access: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    token_version: Mapped[int] = mapped_column(nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
