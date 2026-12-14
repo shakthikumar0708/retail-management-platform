@@ -479,6 +479,16 @@ def master_create_invitation(business_id: uuid.UUID, payload: MasterInvitationCr
         raise HTTPException(status_code=422, detail="Select exactly one branch for a store-level account.")
     if len(set(payload.branch_ids)) != len(payload.branch_ids):
         raise HTTPException(status_code=422, detail="Duplicate branch IDs are not allowed.")
+    if payload.role in {"owner", "admin"} and payload.reports_to_membership_id is not None:
+        raise HTTPException(status_code=422, detail="Business-wide roles cannot report to a branch-level user.")
+    if payload.reports_to_membership_id is not None:
+        parent = db.scalar(select(BusinessMembership).where(
+            BusinessMembership.id == payload.reports_to_membership_id,
+            BusinessMembership.business_id == business_id,
+            BusinessMembership.status == "active",
+        ))
+        if parent is None:
+            raise HTTPException(status_code=422, detail="Select an active reporting manager from this business.")
     branches = db.scalars(select(Branch).where(
         Branch.business_id == business_id, Branch.id.in_(payload.branch_ids), Branch.status == "active"
     )).all() if payload.branch_ids else []
@@ -502,6 +512,7 @@ def master_create_invitation(business_id: uuid.UUID, payload: MasterInvitationCr
         business_id=business_id, email=email, role=payload.role,
         token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
         branch_ids=[str(branch.id) for branch in branches],
+        reports_to_membership_id=payload.reports_to_membership_id,
         invited_by=user.id, expires_at=now + timedelta(hours=48),
     )
     db.add(invitation)
@@ -530,6 +541,7 @@ def master_list_members(business_id: uuid.UUID, db: Db, user: CurrentUser):
         "membership_id": str(m.id), "user_id": str(u.id), "name": u.full_name,
         "email": u.email, "mobile": u.mobile, "role": m.role,
         "status": m.status, "account_status": u.status,
+        "reports_to_membership_id": str(m.reports_to_membership_id) if m.reports_to_membership_id else None,
     } for m, u in rows]}
 
 
@@ -639,7 +651,7 @@ def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db
         raise HTTPException(status_code=409, detail="This user already belongs to the business.")
     membership = BusinessMembership(
         business_id=invitation.business_id, user_id=invited_user.id,
-        role=invitation.role, status="active",
+        role=invitation.role, reports_to_membership_id=invitation.reports_to_membership_id, status="active",
     )
     db.add(membership)
     db.flush()
