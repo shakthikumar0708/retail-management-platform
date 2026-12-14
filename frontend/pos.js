@@ -370,16 +370,22 @@ function updatePosCart() {
       price.textContent = rupees(product.unit_price);
       const qtyCell = document.createElement("td");
       const qty = document.createElement("input");
-      qty.type = "number";
-      qty.min = "1";
-      qty.step = "1";
+      qty.type = "text";
       qty.inputMode = "numeric";
+      qty.pattern = "[0-9]*";
+      qty.maxLength = 8;
       qty.max = String(posStockFor(productId));
       qty.value = String(quantity);
       qty.className = "cart-quantity";
       qty.setAttribute("aria-label", "Quantity for " + product.name);
       qty.addEventListener("change", () => {
-        const next = Number(qty.value);
+        const rawQuantity = qty.value.trim();
+        if (!/^\\d+$/.test(rawQuantity)) {
+          qty.value = String(quantity);
+          posMessage("#pos-message", "Enter a whole quantity using digits only (1, 2, 3…).", "error");
+          return;
+        }
+        const next = Number(rawQuantity);
         if (!Number.isFinite(next) || next < 0) {
           qty.value = String(quantity);
           return;
@@ -458,7 +464,9 @@ function updatePosCart() {
 function updatePaymentSummary() {
   const totals = currentPosTotals();
   const total = totals.total;
-  const received = Number($("#pos-payment-amount").value || 0);
+  const receivedText = $("#pos-payment-amount").value.trim();
+  const received = Number(receivedText || 0);
+  const receivedIsWholeRupees = /^\\d+$/.test(receivedText);
   const method = $("#pos-payment-method").value;
   const balance = posRound(total - received);
   if (received < total) {
@@ -474,10 +482,12 @@ function updatePaymentSummary() {
 
   const lines = Array.from(posCart.entries());
   const stockValid = lines.length > 0 && lines.every(([id, qty]) => qty > 0 && qty <= posStockFor(id));
-  const pointsValid = totals.redeemPoints === 0 || (
+  const pointsValid = redeemIsWholePoints && (totals.redeemPoints === 0 || (
     posMember && totals.redeemPoints <= posMember.points_balance && totals.discount < totals.beforeDiscount
-  );
-  const paymentValid = Number.isInteger(received) && received >= total && (method === "cash" || received === total);
+  ));
+  const paymentValid = receivedIsWholeRupees && Number.isInteger(received) && received >= total && (method === "cash" || received === total);
+  const redeemText = $("#pos-redeem-points").value.trim();
+  const redeemIsWholePoints = /^\\d+$/.test(redeemText);
   const roleValid = ["owner", "manager", "cashier"].includes(activeRole);
   $("#pos-checkout").disabled = !stockValid || !pointsValid || !paymentValid || total <= 0 || !roleValid;
   saveActivePosTransaction();
@@ -646,9 +656,10 @@ function newPosIdempotencyKey() {
 async function completePosSale() {
   if (!activeBusiness || !posCart.size) return;
   const totals = currentPosTotals();
-  const paymentAmount = Number($("#pos-payment-amount").value || 0);
+  const paymentText = $("#pos-payment-amount").value.trim();
+  const paymentAmount = Number(paymentText || 0);
   const paymentMethod = $("#pos-payment-method").value;
-  if (!Number.isInteger(paymentAmount) || paymentAmount < 0) {
+  if (!/^\\d+$/.test(paymentText) || !Number.isInteger(paymentAmount) || paymentAmount < 0) {
     posMessage("#pos-message", "Enter the amount received in whole rupees. Paise/decimal values are not accepted.", "error");
     return;
   }
@@ -660,7 +671,7 @@ async function completePosSale() {
     posMessage("#pos-message", "UPI and card payments must match the exact bill total.", "error");
     return;
   }
-  if (totals.redeemPoints && (!posMember || totals.redeemPoints > posMember.points_balance || totals.discount >= totals.beforeDiscount)) {
+  if (!/^\\d+$/.test($("#pos-redeem-points").value.trim()) || (totals.redeemPoints && (!posMember || totals.redeemPoints > posMember.points_balance || totals.discount >= totals.beforeDiscount))) {
     posMessage("#pos-message", "Check the member's available points and enter fewer redemption points.", "error");
     return;
   }
