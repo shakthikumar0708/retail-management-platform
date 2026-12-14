@@ -50,6 +50,7 @@ function showAuth() {
 function setRoleVisibility() {
   document.querySelectorAll(".owner-only").forEach(el => el.classList.toggle("hidden", activeRole !== "owner"));
   document.querySelectorAll(".manager-only").forEach(el => el.classList.toggle("hidden", !["owner", "manager"].includes(activeRole)));
+  document.querySelectorAll(".sales-writer").forEach(el => el.classList.toggle("hidden", !["owner", "manager", "cashier"].includes(activeRole)));
 }
 
 async function loadWorkspace() {
@@ -88,6 +89,7 @@ async function selectBusiness(businessId) {
   setRoleVisibility();
   renderBranches();
   await Promise.all([loadProducts(), loadInventory()]);
+  if (window.initPosWorkspace) await window.initPosWorkspace();
 }
 
 function renderBranches() {
