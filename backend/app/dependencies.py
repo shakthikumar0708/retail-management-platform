@@ -13,6 +13,7 @@ from .security import decode_access_token
 
 bearer_scheme = HTTPBearer(auto_error=False)
 ROLE_PERMISSIONS = {
+    "admin": {"business:read", "branches:read", "branches:write", "members:read", "members:write", "products:read", "products:write", "inventory:read", "inventory:write", "sales:read", "sales:write", "reports:read"},
     "owner": {"business:read", "branches:read", "branches:write", "members:read", "members:write", "products:read", "products:write", "inventory:read", "inventory:write", "sales:read", "sales:write", "reports:read"},
     "manager": {"business:read", "branches:read", "products:read", "inventory:read", "inventory:write", "sales:read", "sales:write", "reports:read"},
     "cashier": {"business:read", "branches:read", "products:read", "inventory:read", "sales:read", "sales:write"},
@@ -56,7 +57,7 @@ def get_current_user(
 
 def get_membership(db: Session, user: User, business_id: uuid.UUID) -> BusinessMembership:
     if getattr(user, "auth_owner_access", False) is True:
-        allowed_role = BusinessMembership.role == "owner"
+        allowed_role = BusinessMembership.role.in_({"owner", "admin"})
     else:
         allowed_role = True
     query = select(BusinessMembership).where(
@@ -94,7 +95,7 @@ def ensure_branch_access(db: Session, membership: BusinessMembership, branch_id:
 
     user_context = getattr(membership, "_auth_user_context", None)
     # The user context is also enforced in scoped_branch_ids for list/report routes.
-    if membership.role != "owner":
+    if membership.role not in {"owner", "admin"}:
         access = db.get(UserBranchAccess, (membership.business_id, membership.id, branch_id))
         if access is None:
             raise HTTPException(status_code=403, detail="You do not have access to this branch.")
@@ -111,7 +112,7 @@ def scoped_branch_ids(db: Session, membership: BusinessMembership) -> list[uuid.
     user_context = getattr(membership, "_auth_user_context", None)
     if user_context is not None:
         active_business_id, active_branch_id, owner_access = user_context
-        if owner_access and membership.role == "owner":
+        if owner_access and membership.role in {"owner", "admin"}:
             return None
         if active_business_id is not None and active_business_id != membership.business_id:
             return []
@@ -130,7 +131,7 @@ def scoped_branch_ids(db: Session, membership: BusinessMembership) -> list[uuid.
             ))
             return [active_branch_id] if assigned_branch is not None else []
 
-    if membership.role == "owner":
+    if membership.role in {"owner", "admin"}:
         return None
     return list(db.scalars(select(UserBranchAccess.branch_id).where(
         UserBranchAccess.business_id == membership.business_id,
