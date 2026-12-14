@@ -1,5 +1,9 @@
 const API = "/api/v1";
 let accessToken = null;
+let accessTokenExpiresAt = 0;
+let refreshTimer = null;
+let refreshInFlight = null;
+let workspaceRefreshInFlight = false;
 let currentUser = null;
 let businesses = [];
 let activeBusiness = null;
@@ -20,21 +24,97 @@ function formObject(form) {
   return Object.fromEntries(new FormData(form).entries());
 }
 
-async function api(path, options = {}) {
+async function requestApi(path, options = {}, token = accessToken) {
   const headers = { "Accept": "application/json", ...(options.headers || {}) };
-  if (accessToken) headers.Authorization = "Bearer " + accessToken;
+  if (token) headers.Authorization = "Bearer " + token;
   if (options.body && !(options.body instanceof FormData)) headers["Content-Type"] = "application/json";
-  const response = await fetch(API + path, { ...options, headers });
-  const text = await response.text();
+  const response = await fetch(API + path, {
+    ...options,
+    headers,
+    credentials: "same-origin",
+  });
+  const responseText = await response.text();
   let body = {};
-  try { body = text ? JSON.parse(text) : {}; } catch { body = { detail: "Unexpected server response." }; }
-  if (!response.ok) throw new Error(body.detail || "Request failed (" + response.status + ").");
-  return body;
+  try {
+    body = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    body = { detail: "Unexpected server response." };
+  }
+  return { response, body };
 }
 
-function setSession(token, user) {
+function clearSession() {
+  accessToken = null;
+  accessTokenExpiresAt = 0;
+  if (refreshTimer) window.clearTimeout(refreshTimer);
+  refreshTimer = null;
+  currentUser = null;
+  businesses = [];
+  activeBusiness = null;
+  activeRole = null;
+  branches = [];
+  products = [];
+}
+
+function setSession(token, user, expiresAt) {
   accessToken = token;
   currentUser = user;
+  accessTokenExpiresAt = Number(expiresAt || 0);
+  if (refreshTimer) window.clearTimeout(refreshTimer);
+  refreshTimer = null;
+
+  if (accessTokenExpiresAt) {
+    // Refresh a few minutes before the short-lived API token expires.
+    const delay = Math.max(10000, accessTokenExpiresAt * 1000 - Date.now() - 3 * 60 * 1000);
+    refreshTimer = window.setTimeout(async () => {
+      try {
+        await refreshSession();
+      } catch {
+        clearSession();
+        showAuth();
+        showMessage($("#auth-message"), "Your session has expired. Please sign in again.", "error");
+      }
+    }, delay);
+  }
+}
+
+async function refreshSession() {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const { response, body } = await requestApi("/auth/refresh", { method: "POST" }, null);
+    if (!response.ok || !body.access_token) {
+      throw new Error(body.detail || "Your session has expired. Please sign in again.");
+    }
+    setSession(body.access_token, body.user, body.expires_at);
+    return body;
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function api(path, options = {}) {
+  let result = await requestApi(path, options, accessToken);
+  const isAuthEndpoint = [
+    "/auth/login", "/auth/register", "/auth/accept-invitation", "/auth/refresh",
+  ].some(endpoint => path.startsWith(endpoint));
+
+  if (result.response.status === 401 && !isAuthEndpoint) {
+    try {
+      await refreshSession();
+      result = await requestApi(path, options, accessToken);
+    } catch (error) {
+      clearSession();
+      showAuth();
+      showMessage($("#auth-message"), "Your session has expired. Please sign in again.", "error");
+      throw error;
+    }
+  }
+
+  if (!result.response.ok) {
+    throw new Error(result.body.detail || "Request failed (" + result.response.status + ").");
+  }
+  return result.body;
 }
 
 const WORKSPACE_PAGES = {
@@ -157,7 +237,22 @@ function renderBranches() {
     code.textContent = branch.code;
     const state = document.createElement("small");
     state.textContent = branch.status.replaceAll("_", " ");
-    card.append(title, code, state);
+    const idText = document.createElement("small");
+    idText.className = "branch-id";
+    idText.textContent = "Branch ID: " + branch.id;
+    const copyId = document.createElement("button");
+    copyId.type = "button";
+    copyId.className = "secondary branch-copy-id";
+    copyId.textContent = "Copy Branch ID";
+    copyId.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(branch.id);
+        showMessage($("#workspace-message"), "Branch ID copied. Share it only with the assigned employee.", "success");
+      } catch {
+        showMessage($("#workspace-message"), "Select and copy the Branch ID manually.", "error");
+      }
+    });
+    card.append(title, code, state, idText, copyId);
     host.append(card);
   });
   const branchSelect = $("#inventory-branch");
@@ -244,7 +339,7 @@ async function loadInventory() {
 
 async function authenticate(path, payload) {
   const result = await api(path, { method: "POST", body: JSON.stringify(payload) });
-  setSession(result.access_token, result.user);
+  setSession(result.access_token, result.user, result.expires_at);
   await loadWorkspace();
 }
 
@@ -274,6 +369,7 @@ $("#show-invite").addEventListener("click", () => {
 $("#login-form").addEventListener("submit", async event => {
   event.preventDefault();
   const form = formObject(event.currentTarget);
+  if (!form.branch_id) delete form.branch_id;
   try {
     showMessage($("#auth-message"), "Signing in…");
     await authenticate("/auth/login", form);
@@ -314,7 +410,7 @@ $("#product-form").addEventListener("submit", async event => {
     await api("/businesses/" + activeBusiness.id + "/products", { method: "POST", body: JSON.stringify({ ...form, unit_price: Number(form.unit_price), tax_rate: Number(form.tax_rate) }) });
     event.currentTarget.reset();
     showMessage($("#workspace-message"), "Product saved.", "success");
-    await loadProducts();
+    await Promise.all([loadProducts(), window.refreshPosData ? window.refreshPosData() : Promise.resolve()]);
   } catch (error) { showMessage($("#workspace-message"), error.message, "error"); }
 });
 
@@ -337,7 +433,7 @@ $("#inventory-form").addEventListener("submit", async event => {
   try {
     await api("/businesses/" + activeBusiness.id + "/inventory", { method: "PUT", body: JSON.stringify({ ...form, quantity: Number(form.quantity), reorder_level: Number(form.reorder_level) }) });
     showMessage($("#workspace-message"), "Branch stock updated.", "success");
-    await loadInventory();
+    await Promise.all([loadInventory(), window.refreshPosData ? window.refreshPosData() : Promise.resolve()]);
   } catch (error) { showMessage($("#workspace-message"), error.message, "error"); }
 });
 
@@ -366,10 +462,51 @@ $("#refresh-inventory").addEventListener("click", () => loadInventory());
 
 $("#logout").addEventListener("click", async () => {
   try { await api("/auth/logout", { method: "POST" }); } catch { /* Clear local session even if the server is unreachable. */ }
-  accessToken = null; currentUser = null; businesses = []; activeBusiness = null; branches = []; products = [];
+  clearSession();
   $("#invite-result").classList.add("hidden");
   showAuth();
   showMessage($("#auth-message"), "You have signed out.", "success");
 });
 
-// Access token deliberately remains in memory only. Reloading the page requires a fresh sign-in.
+async function restoreSessionOnLoad() {
+  try {
+    await refreshSession();
+    await loadWorkspace();
+  } catch {
+    clearSession();
+    showAuth();
+  }
+}
+
+async function refreshWorkspaceData() {
+  if (!accessToken || !activeBusiness || document.hidden || workspaceRefreshInFlight) return;
+  workspaceRefreshInFlight = true;
+  try {
+    await Promise.all([loadProducts(), loadInventory()]);
+    if (window.refreshPosData) await window.refreshPosData();
+    if (window.refreshCustomerData && window.location.hash === "#customers") {
+      await window.refreshCustomerData();
+    }
+  } catch (error) {
+    showMessage($("#workspace-message"), error.message, "error");
+  } finally {
+    workspaceRefreshInFlight = false;
+  }
+}
+
+window.refreshWorkspaceData = refreshWorkspaceData;
+
+// Poll data in the background while the workspace is open. No full-page reload is performed.
+window.setInterval(refreshWorkspaceData, 30000);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !accessToken) return;
+  if (accessTokenExpiresAt && accessTokenExpiresAt * 1000 - Date.now() < 3 * 60 * 1000) {
+    refreshSession().catch(() => {
+      clearSession();
+      showAuth();
+    });
+  }
+  refreshWorkspaceData();
+});
+
+restoreSessionOnLoad();
