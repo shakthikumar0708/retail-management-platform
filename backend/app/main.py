@@ -510,3 +510,7 @@ def report_access_check(business_id: uuid.UUID, db: Db, user: CurrentUser):
 @app.get("/api/v1/dashboard/summary", tags=["dashboard"])
 def dashboard_summary():
     raise HTTPException(status_code=401, detail="Authenticate and select a business before requesting business dashboard data.")
+
+
+from .sales import router as sales_router
+app.include_router(sales_router)
