@@ -479,7 +479,10 @@ async function completePosSale() {
     const refreshTasks = [loadPosStock(), loadInventory(), loadSalesHistory()];
     if (["owner", "manager"].includes(activeRole)) refreshTasks.push(loadSalesReport());
     await Promise.all(refreshTasks);
-    posMessage("#pos-message", "Sale completed. Invoice " + sale.invoice_number + " was saved.", "success");
+    const loyaltyMessage = sale.membership_card_code
+      ? " " + sale.loyalty_points_earned + " points earned; member balance is now " + (sale.customer_points_balance ?? "updated") + "."
+      : "";
+    posMessage("#pos-message", "Sale completed. Invoice " + sale.invoice_number + " was saved." + loyaltyMessage, "success");
   } catch (error) {
     posMessage("#pos-message", error.message, "error");
     await loadPosStock();
