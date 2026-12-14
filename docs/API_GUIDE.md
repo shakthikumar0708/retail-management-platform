@@ -80,3 +80,47 @@ POST /api/v1/businesses/{business_id}/members/invitations
 ~~~
 
 The response contains a one-time invitation token. Share it privately; the invited person submits it to POST /api/v1/auth/accept-invitation with their full name and a new password. In the current MVP, the owner must deliver this token manually; email delivery is not yet integrated.
+
+## POS sales
+
+All endpoints require a Bearer access token and a business membership with sales permission. Owners can sell in every active branch; managers and cashiers are limited to assigned active branches.
+
+### Create a sale
+
+`POST /api/v1/businesses/{business_id}/sales`
+
+Example request:
+
+```json
+{
+  "branch_id": "branch UUID",
+  "idempotency_key": "a new UUID for this checkout attempt",
+  "items": [
+    {"product_id": "product UUID", "quantity": "2.000"}
+  ],
+  "payments": [
+    {"method": "upi", "amount": "210.00", "reference": "optional UTR"}
+  ],
+  "customer_name": "Optional customer",
+  "customer_mobile": "Optional mobile"
+}
+```
+
+The API derives prices and tax rates from the current product catalogue; clients cannot submit a price. Unit price is pre-tax. It calculates each line subtotal and tax, checks that recorded payment amounts equal the invoice grand total, locks the branch's inventory rows, and commits sale snapshots, payments, audit log and stock reduction in one transaction. A missing stock row, insufficient quantity or mismatched payment prevents the sale.
+
+Supported tender methods: `cash`, `upi`, and `card`. The API accepts up to three payment entries, which can be used for split tender. This records a payment method as received by the cashier; it is not a payment gateway and does not verify bank/UPI/card settlement.
+
+The `idempotency_key` must be a fresh UUID per new checkout. A retry with the same key and identical request returns the original sale; reusing the key with different request data returns HTTP 409.
+
+### Sales history and invoice
+
+- `GET /api/v1/businesses/{business_id}/sales?from_date=YYYY-MM-DD&to_date=YYYY-MM-DD&branch_id=UUID&search=invoice-or-customer`
+- `GET /api/v1/businesses/{business_id}/sales/{sale_id}`
+
+The detail response contains immutable item name/SKU/quantity/price/tax snapshots and payment entries. It does not change if the product catalogue price is updated later.
+
+### Sales reports
+
+`GET /api/v1/businesses/{business_id}/reports/sales?from_date=YYYY-MM-DD&to_date=YYYY-MM-DD&branch_id=UUID`
+
+Returns order count, subtotal, tax, gross sales, average order value, daily totals, branch totals and payment-method totals. Omit `branch_id` to include all branches the signed-in user is allowed to access.
