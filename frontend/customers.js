@@ -100,3 +100,4 @@ $("#customer-refresh").addEventListener("click", loadCustomers);
 window.initCustomerPage = async function() {
   await loadCustomers();
 };
+window.refreshCustomerData = loadCustomers;
