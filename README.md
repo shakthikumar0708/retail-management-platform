@@ -168,3 +168,10 @@ The POS amount-received field represents the amount handed over by the customer.
 - Completing a sale removes only the completed in-progress bill and opens a receipt-only Bill Details page. The product search/cart controls are hidden while viewing a receipt.
 - Sales History > View receipt opens the same receipt-only page. Use New sale to return to POS and continue another open bill, or Sales history to return to the transaction list.
 - In-progress bill tabs are held in browser memory for the current app session. Reloading or closing the browser discards uncompleted tabs; completed bills remain permanently in Sales History. Durable parked-ticket storage is a future enhancement.
+## POS layout and manual number entry
+
+- On desktop, the POS terminal controls, open-bill tabs, product search and shopping cart stay in the left lane. The cart summary is aligned at the top of the right lane, beside the terminal header.
+- The checkout summary no longer has its own internal scrollbar. The normal page scrolls when the full summary is taller than the viewport. On smaller screens the summary stacks below the product/cart workspace.
+- Cart quantity is entered manually as whole units (1, 2, 3, ...). Decimal quantities are rejected by both the browser and the sale API.
+- Payment received and loyalty point redemption use manual digit-only entry. POS payment amounts must be whole rupees; paise values are rejected by both the browser and the sale API.
+- Number input spinner arrows are removed from the workspace controls.
