@@ -1,4 +1,4 @@
-name: Backend tests
+name: Backend and frontend checks
 
 on:
   push:
@@ -18,6 +18,13 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install backend dependencies
         run: pip install -r backend/requirements.txt
-      - name: Run API security tests
+      - name: Run API and POS security tests
         working-directory: backend
         run: pytest ../tests -q
+      - name: Verify database migrations on clean SQLite
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:///./migration-check.db
+        run: alembic upgrade head
+      - name: Check frontend JavaScript syntax
+        run: node --check frontend/app.js && node --check frontend/pos.js
