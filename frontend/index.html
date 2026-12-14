@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101827">
   <title>RetailOS — Secure workspace</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css">\n  <link rel="stylesheet" href="master-admin.css">
 </head>
 <body>
   <main id="auth-screen" class="auth-shell">
@@ -39,6 +39,72 @@
     </section>
   </main>
 
+  <main id="master-admin-screen" class="master-shell hidden">
+    <aside class="master-sidebar">
+      <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Platform control</small></div></div>
+      <div class="master-profile"><span class="master-avatar">M</span><div><strong>Master Admin</strong><small>Platform-wide access</small></div></div>
+      <nav>
+        <a class="active" href="#master-overview" data-master-page="overview">▦ <span>Overview</span></a>
+        <a href="#master-businesses" data-master-page="businesses">▣ <span>Businesses</span></a>
+        <a href="#master-accounts" data-master-page="accounts">♙ <span>Accounts & hierarchy</span></a>
+      </nav>
+      <button id="master-logout" class="logout" type="button">Sign out</button>
+    </aside>
+    <section class="master-main">
+      <header class="master-topbar"><div><small>PLATFORM / CONTROL CENTER</small><h1 id="master-page-title">Master Admin Overview</h1><p>Manage businesses, branches, user accounts and reporting hierarchy.</p></div><span class="secure-indicator">● Secure session</span></header>
+      <div id="master-message" class="message" role="status"></div>
+      <section id="master-overview" class="master-page">
+        <div class="master-stat-grid">
+          <article><small>Total businesses</small><strong id="master-stat-businesses">—</strong></article>
+          <article><small>Active branches</small><strong id="master-stat-branches">—</strong></article>
+          <article><small>User accounts</small><strong id="master-stat-users">—</strong></article>
+          <article><small>Pending invitations</small><strong id="master-stat-invites">—</strong></article>
+        </div>
+        <div class="master-panel"><div class="master-panel-heading"><div><h2>Recently added businesses</h2><p>All businesses created on the RetailOS platform.</p></div><button class="primary" type="button" data-master-go="businesses">＋ Manage businesses</button></div><div class="master-table-wrap"><table><thead><tr><th>BUSINESS</th><th>TYPE</th><th>BRANCHES</th><th>USERS</th><th>STATUS</th><th></th></tr></thead><tbody id="master-overview-business-rows"><tr><td colspan="6" class="empty">Loading businesses…</td></tr></tbody></table></div></div>
+      </section>
+      <section id="master-businesses" class="master-page hidden">
+        <div class="master-content-grid">
+          <div class="master-panel">
+            <div class="master-panel-heading"><div><h2>Business directory</h2><p>Create and manage each retail business.</p></div></div>
+            <form id="master-business-form" class="master-form">
+              <label>Business name<input name="business_name" required minlength="2" maxlength="120" placeholder="ABC Retail Stores"></label>
+              <label>First branch name<input name="first_branch_name" required minlength="2" maxlength="120" value="Main Store"></label>
+              <button class="primary" type="submit">＋ Create business</button>
+            </form>
+            <div class="master-table-wrap"><table><thead><tr><th>BUSINESS</th><th>BRANCHES</th><th>USERS</th><th>STATUS</th><th></th></tr></thead><tbody id="master-business-rows"><tr><td colspan="5" class="empty">Loading businesses…</td></tr></tbody></table></div>
+          </div>
+          <div class="master-panel master-detail-panel">
+            <div class="master-panel-heading"><div><h2 id="master-selected-name">Select a business</h2><p id="master-selected-meta">Choose a business to manage its branches and accounts.</p></div></div>
+            <div id="master-business-detail" class="hidden">
+              <h3>Branches</h3><div id="master-branch-list" class="master-chip-list"></div>
+              <form id="master-branch-form" class="master-form compact">
+                <label>New branch name<input name="name" required minlength="2" maxlength="120" placeholder="Coimbatore Store"></label>
+                <label>Branch code<input name="code" required minlength="2" maxlength="20" placeholder="CBE01"></label>
+                <button class="secondary" type="submit">＋ Add branch</button>
+              </form>
+              <div class="master-divider"></div>
+              <h3>Create login invitation</h3><p class="muted">Master Admin controls account creation. The invitee activates the account using the token on the existing Accept invite screen.</p>
+              <form id="master-invite-form" class="master-form compact">
+                <label>Email address<input name="email" type="email" required maxlength="320" placeholder="person@example.com"></label>
+                <label>Role<select name="role"><option value="owner">Business Owner</option><option value="admin">Business Admin</option><option value="manager">Store Manager</option><option value="cashier">Cashier</option><option value="staff">Staff</option></select></label>
+                <label id="master-branch-field">Assigned branch<select name="branch_id" id="master-invite-branch"></select></label>
+                <label id="master-reports-field">Reports to<select name="reports_to_membership_id" id="master-reports-to"><option value="">No reporting manager</option></select></label>
+                <button class="primary" type="submit">Create invitation token</button>
+              </form>
+              <div id="master-invite-result" class="master-invite-result hidden"><strong>One-time invitation token</strong><p>Share this token privately. It is shown only once.</p><code id="master-invite-token"></code><button id="master-copy-invite" class="secondary" type="button">Copy token</button></div>
+              <div class="master-divider"></div>
+              <h3>Business users & hierarchy</h3>
+              <div class="master-table-wrap"><table><thead><tr><th>NAME / EMAIL</th><th>ROLE</th><th>REPORTS TO</th><th>STATUS</th><th></th></tr></thead><tbody id="master-member-rows"><tr><td colspan="5" class="empty">Select a business.</td></tr></tbody></table></div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="master-accounts" class="master-page hidden">
+        <div class="master-panel"><div class="master-panel-heading"><div><h2>Centralized account creation</h2><p>All login identities are created through Master Admin invitations. Business Admins cannot create or promote accounts.</p></div></div><div class="master-permission-list"><div><strong>Master Admin</strong><span>Creates businesses, every login account, roles and branch assignments.</span></div><div><strong>Business Owner / Admin</strong><span>Business-wide access across assigned business branches; cannot create login accounts.</span></div><div><strong>Store Manager</strong><span>Access only to the assigned store and reports to the selected business administrator.</span></div><div><strong>Cashier / Staff</strong><span>Access only to the assigned store and assigned operational permissions.</span></div></div></div>
+      </section>
+      <footer>RetailOS · Master Admin · Centralized business and account governance.</footer>
+    </section>
+  </main>
   <main id="workspace" class="workspace-shell hidden">
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Commerce workspace</small></div></div>
@@ -329,7 +395,7 @@
       <footer>RetailOS · Workspace · Every sale is validated by the API and recorded in the business audit log.</footer>
     </section>
   </main>
-  <script src="app.js"></script>
+  <script src="app.js"></script>\n  <script src="master-admin.js"></script>
   <script src="pos.js"></script>
   <script src="customers.js"></script>
   <script src="dashboard.js"></script>
