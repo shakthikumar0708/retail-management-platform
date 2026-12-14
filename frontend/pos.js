@@ -345,7 +345,9 @@ function updatePosCart() {
   if (!tbody) return;
   tbody.replaceChildren();
   const lines = Array.from(posCart.entries());
-  $("#pos-cart-count").textContent = lines.reduce((sum, [, quantity]) => sum + quantity, 0) + " units";
+  const itemCount = lines.reduce((sum, [, quantity]) => sum + Number(quantity), 0);
+  $("#pos-cart-count").textContent = itemCount + " units";
+  $("#pos-top-cart-count").textContent = String(itemCount);
   if (!lines.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
@@ -924,6 +926,12 @@ $("#pos-product-search").addEventListener("keydown", event => {
   }
 });
 $("#pos-focus-search").addEventListener("click", () => $("#pos-product-search").focus());
+$("#pos-focus-cart").addEventListener("click", () => {
+  const summary = $(".pos-summary-card");
+  if (!summary) return;
+  summary.scrollIntoView({ behavior: "smooth", block: "start" });
+  window.setTimeout(() => $("#pos-checkout").focus({ preventScroll: true }), 350);
+});
 $("#pos-new-transaction").addEventListener("click", startNewPosTransaction);
 $("#pos-add-transaction").addEventListener("click", createPosTransaction);
 $("#receipt-new-sale").addEventListener("click", () => {
