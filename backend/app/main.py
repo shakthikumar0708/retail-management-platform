@@ -277,6 +277,7 @@ def login(request: Request, payload: LoginRequest, db: Db, response: Response):
 
 
 @app.post("/api/v1/auth/refresh", tags=["authentication"])
+@limiter.limit("30/minute")
 def refresh_session(
     db: Db,
     response: Response,
@@ -291,7 +292,7 @@ def refresh_session(
     session = db.scalar(select(AuthSession).where(
         AuthSession.refresh_token_hash == token_hash,
         AuthSession.revoked_at.is_(None),
-    ))
+    ).with_for_update())
     if session is None:
         clear_refresh_cookie(response)
         raise unauthorized
@@ -385,6 +386,13 @@ def me(db: Db, user: CurrentUser):
 def create_business(payload: BusinessCreate, db: Db, user: CurrentUser):
     if getattr(user, "auth_owner_access", False) is not True:
         raise HTTPException(status_code=403, detail="Only an owner-wide login can create another business.")
+    active_owner = db.scalar(select(BusinessMembership.id).where(
+        BusinessMembership.user_id == user.id,
+        BusinessMembership.role == "owner",
+        BusinessMembership.status == "active",
+    ))
+    if active_owner is None:
+        raise HTTPException(status_code=403, detail="An active owner membership is required to create another business.")
     business = Business(name=payload.business_name, operating_mode="single_store")
     db.add(business)
     db.flush()
