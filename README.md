@@ -1,16 +1,16 @@
 # Retail Management Platform
 
-A multi-tenant SaaS foundation for independent retailers and multi-branch businesses. The current milestone implements real API authentication, business onboarding, role-based and branch-scoped access, database-backed product catalogue, and branch inventory.
+A multi-tenant SaaS foundation for independent retailers and multi-branch businesses. The current milestone implements Master Admin-controlled business provisioning, secure invitation-based account activation, role-based and branch-scoped access, database-backed product catalogue, and branch inventory.
 
 > **Status:** Early MVP with a working authenticated POS sale flow, printable sales receipts, sales history and date/branch-filtered reports. It records payment tenders but does not process payments through a bank/UPI/card gateway. Returns/refunds, GST-compliant invoice configuration, e-commerce checkout, subscriptions, mobile/desktop clients, offline sync, account recovery, MFA and production operations remain incomplete. Do not onboard paying stores or use this as a production GST invoicing system yet.
 
 ## What is implemented
 
-- Owner registration creates a user, business, first branch and owner membership in one database transaction.
+- Master Admin creates each business and its first branch; public self-registration is disabled.
 - Email/password login, Argon2 password hashing, signed short-lived JWT access tokens, logout revocation.
-- Additional business creation for an authenticated account.
+- Multiple Business Admins can be invited by the Master Admin for business-wide access.
 - Single-store / multi-branch mode is reflected from active branch count.
-- Owner-created branches, manager/cashier invitations, one-time invitation acceptance and assigned branch scopes.
+- Master Admin-created branch and employee invitations, one-time invitation acceptance, reporting-manager assignment and single-branch staff scopes.
 - Business-scoped product create/list/update, search and archive (deactivate).
 - Branch-specific inventory quantities and reorder levels.
 - Tenant-aware database constraints, audit entries, generic database conflict responses, login/register/invitation rate limits and security headers.
