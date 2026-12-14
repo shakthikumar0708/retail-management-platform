@@ -46,8 +46,24 @@ class BranchCreate(StrictModel):
 
 class MemberInviteCreate(StrictModel):
     email: EmailStr
-    role: Literal["manager", "cashier"]
-    branch_ids: list[UUID] = Field(min_length=1, max_length=100)
+    role: Literal["owner", "admin", "manager", "cashier", "staff"]
+    branch_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    reports_to_membership_id: UUID | None = None
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value): return str(value).strip().lower()
+
+
+class MasterBusinessCreate(StrictModel):
+    business_name: str = Field(min_length=2, max_length=120)
+    first_branch_name: str = Field(default="Main Store", min_length=2, max_length=120)
+
+
+class MasterInvitationCreate(StrictModel):
+    email: EmailStr
+    role: Literal["owner", "admin", "manager", "cashier", "staff"]
+    branch_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    reports_to_membership_id: UUID | None = None
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value): return str(value).strip().lower()

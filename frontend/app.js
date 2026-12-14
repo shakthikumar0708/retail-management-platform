@@ -96,7 +96,7 @@ async function refreshSession() {
 async function api(path, options = {}) {
   let result = await requestApi(path, options, accessToken);
   const isAuthEndpoint = [
-    "/auth/login", "/auth/register", "/auth/accept-invitation", "/auth/refresh",
+    "/auth/login", "/auth/accept-invitation", "/auth/refresh",
   ].some(endpoint => path.startsWith(endpoint));
 
   if (result.response.status === 401 && !isAuthEndpoint) {
@@ -133,7 +133,7 @@ const WORKSPACE_PAGES = {
 function activateWorkspacePage() {
   const pageId = window.location.hash.replace(/^#/, "");
   const requestedPage = WORKSPACE_PAGES[pageId] ? pageId : "pos";
-  const activePage = (["overview", "reports"].includes(requestedPage) && !["owner", "manager"].includes(activeRole)) ? "pos" : (requestedPage === "customers" && !["owner", "manager", "cashier"].includes(activeRole) ? "pos" : requestedPage);
+  const activePage = (["overview", "reports"].includes(requestedPage) && !["owner", "admin", "manager"].includes(activeRole)) ? "pos" : (requestedPage === "customers" && !["owner", "admin", "manager", "cashier"].includes(activeRole) ? "pos" : requestedPage);
   if (window.location.hash !== "#" + activePage) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + activePage);
   }
@@ -168,26 +168,34 @@ document.querySelectorAll(".sidebar nav a").forEach(link => {
 
 function showWorkspace() {
   authScreen.classList.add("hidden");
+  if (document.querySelector("#master-admin-screen")) document.querySelector("#master-admin-screen").classList.add("hidden");
   workspace.classList.remove("hidden");
   activateWorkspacePage();
 }
 
 function showAuth() {
   workspace.classList.add("hidden");
+  if (document.querySelector("#master-admin-screen")) document.querySelector("#master-admin-screen").classList.add("hidden");
   authScreen.classList.remove("hidden");
 }
 
 function setRoleVisibility() {
-  document.querySelectorAll(".owner-only").forEach(el => el.classList.toggle("hidden", activeRole !== "owner"));
-  document.querySelectorAll(".manager-only").forEach(el => el.classList.toggle("hidden", !["owner", "manager"].includes(activeRole)));
-  document.querySelectorAll(".sales-writer").forEach(el => el.classList.toggle("hidden", !["owner", "manager", "cashier"].includes(activeRole)));
-  document.querySelectorAll(".reports-authorized, .reports-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "manager"].includes(activeRole)));
-  document.querySelectorAll(".customers-authorized, .customers-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "manager", "cashier"].includes(activeRole)));
+  document.querySelectorAll(".owner-only").forEach(el => el.classList.toggle("hidden", !["owner", "admin"].includes(activeRole)));
+  document.querySelectorAll(".manager-only").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager"].includes(activeRole)));
+  document.querySelectorAll(".sales-writer").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager", "cashier"].includes(activeRole)));
+  document.querySelectorAll(".reports-authorized, .reports-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager"].includes(activeRole)));
+  document.querySelectorAll(".customers-authorized, .customers-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager", "cashier"].includes(activeRole)));
 }
 
 async function loadWorkspace() {
   const me = await api("/auth/me");
   currentUser = me.user;
+  if (me.access_mode === "platform_admin") {
+    authScreen.classList.add("hidden");
+    workspace.classList.add("hidden");
+    if (window.loadMasterAdmin) await window.loadMasterAdmin(me);
+    return;
+  }
   businesses = me.businesses;
   $("#user-name").textContent = currentUser.full_name;
   $("#user-email").textContent = currentUser.email;
@@ -348,24 +356,15 @@ async function authenticate(path, payload) {
 }
 
 $("#show-login").addEventListener("click", () => {
-  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-login"));
+  ["show-login", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-login"));
   $("#login-form").classList.remove("hidden");
-  $("#register-form").classList.add("hidden");
-  $("#invite-accept-form").classList.add("hidden");
-  showMessage($("#auth-message"), "");
-});
-$("#show-register").addEventListener("click", () => {
-  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-register"));
-  $("#register-form").classList.remove("hidden");
-  $("#login-form").classList.add("hidden");
   $("#invite-accept-form").classList.add("hidden");
   showMessage($("#auth-message"), "");
 });
 
 $("#show-invite").addEventListener("click", () => {
-  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-invite"));
+  ["show-login", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-invite"));
   $("#login-form").classList.add("hidden");
-  $("#register-form").classList.add("hidden");
   $("#invite-accept-form").classList.remove("hidden");
   showMessage($("#auth-message"), "");
 });
@@ -373,20 +372,9 @@ $("#show-invite").addEventListener("click", () => {
 $("#login-form").addEventListener("submit", async event => {
   event.preventDefault();
   const form = formObject(event.currentTarget);
-  if (!form.branch_id) delete form.branch_id;
   try {
-    showMessage($("#auth-message"), "Signing in…");
+    showMessage($("#auth-message"), "Checking your account and opening your workspace…");
     await authenticate("/auth/login", form);
-  } catch (error) { showMessage($("#auth-message"), error.message, "error"); }
-});
-
-$("#register-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const form = formObject(event.currentTarget);
-  if (!form.mobile) delete form.mobile;
-  try {
-    showMessage($("#auth-message"), "Creating your secure workspace…");
-    await authenticate("/auth/register", form);
   } catch (error) { showMessage($("#auth-message"), error.message, "error"); }
 });
 
@@ -517,3 +505,13 @@ document.addEventListener("visibilitychange", () => {
 });
 
 restoreSessionOnLoad();
+
+
+// Shared authenticated API for the separate Master Admin control center.
+window.retailApi = api;
+window.retailSignOut = async function () {
+  try { await api("/auth/logout", { method: "POST" }); } catch { /* clear local state even if offline */ }
+  clearSession();
+  showAuth();
+  showMessage($("#auth-message"), "You have signed out.", "success");
+};

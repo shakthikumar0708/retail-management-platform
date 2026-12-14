@@ -1,16 +1,16 @@
 # Retail Management Platform
 
-A multi-tenant SaaS foundation for independent retailers and multi-branch businesses. The current milestone implements real API authentication, business onboarding, role-based and branch-scoped access, database-backed product catalogue, and branch inventory.
+A multi-tenant SaaS foundation for independent retailers and multi-branch businesses. The current milestone implements Master Admin-controlled business provisioning, secure invitation-based account activation, role-based and branch-scoped access, database-backed product catalogue, and branch inventory.
 
 > **Status:** Early MVP with a working authenticated POS sale flow, printable sales receipts, sales history and date/branch-filtered reports. It records payment tenders but does not process payments through a bank/UPI/card gateway. Returns/refunds, GST-compliant invoice configuration, e-commerce checkout, subscriptions, mobile/desktop clients, offline sync, account recovery, MFA and production operations remain incomplete. Do not onboard paying stores or use this as a production GST invoicing system yet.
 
 ## What is implemented
 
-- Owner registration creates a user, business, first branch and owner membership in one database transaction.
+- Master Admin creates each business and its first branch; public self-registration is disabled.
 - Email/password login, Argon2 password hashing, signed short-lived JWT access tokens, logout revocation.
-- Additional business creation for an authenticated account.
+- Multiple Business Admins can be invited by the Master Admin for business-wide access.
 - Single-store / multi-branch mode is reflected from active branch count.
-- Owner-created branches, manager/cashier invitations, one-time invitation acceptance and assigned branch scopes.
+- Master Admin-created branch and employee invitations, one-time invitation acceptance, reporting-manager assignment and single-branch staff scopes.
 - Business-scoped product create/list/update, search and archive (deactivate).
 - Branch-specific inventory quantities and reorder levels.
 - Tenant-aware database constraints, audit entries, generic database conflict responses, login/register/invitation rate limits and security headers.
@@ -175,3 +175,38 @@ The POS amount-received field represents the amount handed over by the customer.
 - Cart quantity is entered manually as whole units (1, 2, 3, ...). Decimal quantities are rejected by both the browser and the sale API.
 - Payment received and loyalty point redemption use manual digit-only entry. POS payment amounts must be whole rupees; paise values are rejected by both the browser and the sale API.
 - Number input spinner arrows are removed from the workspace controls.
+
+## Master Admin control center
+
+Business creation and login-account provisioning are controlled centrally. Public self-registration is disabled. Existing RetailOS sign-in and invitation acceptance remain the only entry points:
+
+- Sign in automatically routes a provisioned Platform Admin to the Master Admin control center.
+- Business Owners and Business Admins enter their business-wide workspace.
+- Store Managers, Cashiers and Staff are restricted to their assigned store.
+- The existing **Accept invite** tab accepts one-time invitation tokens created by the Master Admin.
+- Business Admins cannot create businesses or login invitations.
+
+### Provision the first Master Admin
+
+After configuring the database and running migrations:
+
+```bash
+cd backend
+alembic upgrade head
+export MASTER_ADMIN_EMAIL="admin@example.com"
+export MASTER_ADMIN_NAME="Platform Administrator"
+export MASTER_ADMIN_PASSWORD="<use-a-unique-password-of-at-least-16-characters>"
+python -m scripts.create_master_admin
+```
+
+Set `MASTER_ADMIN_MOBILE` optionally. The bootstrap script creates the login user and grants platform-admin status. There is no public Master Admin registration endpoint. Keep the bootstrap password in a secret manager and do not commit it to the repository.
+
+### Master Admin capabilities
+
+- Create businesses and their initial branch.
+- Add branches to existing businesses.
+- Create one-time invitations for Business Owners, Business Admins, Store Managers, Cashiers and Staff.
+- Assign store-level users to one branch and optionally assign their reporting manager.
+- View business members and suspend/reactivate user accounts. Suspending a user revokes their active refresh sessions.
+
+Apply database changes with Alembic before deploying the new application version. The new migration is `0006_master_admin`.
