@@ -1,8 +1,10 @@
 import os
+import uuid
 import sys
 from pathlib import Path
 from itertools import count
 from uuid import uuid4
+from datetime import datetime, timedelta, timezone
 
 # The workflow runs pytest from backend while this test file lives one directory above.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -14,11 +16,15 @@ os.environ["DATABASE_URL"] = "sqlite://"
 os.environ["TRUSTED_HOSTS"] = "testserver,localhost"
 os.environ["CORS_ORIGINS"] = "http://localhost:8080"
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 
 from app.db import Base, engine
 from app.main import app
+from app.models import BusinessMembership
+from app.settings import settings
+from app.db import SessionLocal
 
 
 TEST_CLIENT_IPS = count(10)
@@ -337,3 +343,106 @@ def test_branch_login_is_locked_to_one_store_while_owner_login_sees_all(client):
     assert owner_me.status_code == 200
     assert owner_me.json()["access_mode"] == "owner_all_branches"
     assert len(owner_me.json()["businesses"][0]["branches"]) == 2
+
+
+
+def test_legacy_access_token_without_branch_scope_claims_is_rejected(client):
+    registered = create_owner(client, "legacy-token@example.com")
+    now = datetime.now(timezone.utc)
+    legacy_claims = {
+        "sub": registered["user"]["id"],
+        "ver": 0,
+        "iss": settings.jwt_issuer,
+        "aud": settings.jwt_audience,
+        "iat": int(now.timestamp()),
+        "nbf": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=10)).timestamp()),
+        "jti": str(uuid4()),
+    }
+    legacy_token = jwt.encode(legacy_claims, settings.jwt_secret_key, algorithm="HS256")
+    response = client.get("/api/v1/auth/me", headers=auth(legacy_token))
+    assert response.status_code == 401
+
+
+def test_removed_branch_assignment_revokes_existing_branch_token_reads(client):
+    owner = create_owner(client, "branch-revocation-owner@example.com")
+    business_id = owner["business"]["id"]
+    first_branch_id = owner["first_branch"]["id"]
+    owner_headers = auth(owner["access_token"])
+
+    second = client.post(
+        f"/api/v1/businesses/{business_id}/branches",
+        headers=owner_headers,
+        json={"name": "Second Branch", "code": "SECOND"},
+    )
+    assert second.status_code == 201, second.text
+    second_branch_id = second.json()["id"]
+
+    product = client.post(
+        f"/api/v1/businesses/{business_id}/products",
+        headers=owner_headers,
+        json={"sku": "REVOCATION-001", "name": "Branch Stock Item", "unit_price": "25.00"},
+    )
+    assert product.status_code == 201, product.text
+    product_id = product.json()["id"]
+
+    stock = client.put(
+        f"/api/v1/businesses/{business_id}/inventory",
+        headers=owner_headers,
+        json={"branch_id": first_branch_id, "product_id": product_id, "quantity": "9", "reorder_level": "1"},
+    )
+    assert stock.status_code == 200, stock.text
+
+    invitation = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=owner_headers,
+        json={
+            "email": "branch-revocation-manager@example.com",
+            "role": "manager",
+            "branch_ids": [first_branch_id, second_branch_id],
+        },
+    )
+    assert invitation.status_code == 201, invitation.text
+    accepted = client.post("/api/v1/auth/accept-invitation", json={
+        "token": invitation.json()["one_time_invitation_token"],
+        "full_name": "Branch Revocation Manager",
+        "password": "Another-Strong-Password-456",
+    })
+    assert accepted.status_code == 201, accepted.text
+
+    branch_login = client.post("/api/v1/auth/login", json={
+        "email": "branch-revocation-manager@example.com",
+        "password": "Another-Strong-Password-456",
+        "branch_id": first_branch_id,
+    })
+    assert branch_login.status_code == 200, branch_login.text
+    manager_headers = auth(branch_login.json()["access_token"])
+
+    with SessionLocal() as db:
+        membership = db.scalar(select(BusinessMembership).where(
+            BusinessMembership.business_id == uuid.UUID(business_id),
+            BusinessMembership.user_id == uuid.UUID(accepted.json()["user"]["id"]),
+        ))
+        assert membership is not None
+        membership_id = str(membership.id)
+
+    changed = client.put(
+        f"/api/v1/businesses/{business_id}/members/{membership_id}/branches",
+        headers=owner_headers,
+        json={"branch_ids": [second_branch_id]},
+    )
+    assert changed.status_code == 200, changed.text
+
+    # The old access token still names the first branch, but its DB assignment is gone.
+    all_visible_stock = client.get(
+        f"/api/v1/businesses/{business_id}/inventory",
+        headers=manager_headers,
+    )
+    assert all_visible_stock.status_code == 200
+    assert all_visible_stock.json()["items"] == []
+
+    explicit_removed_branch = client.get(
+        f"/api/v1/businesses/{business_id}/inventory?branch_id={first_branch_id}",
+        headers=manager_headers,
+    )
+    assert explicit_removed_branch.status_code == 403
