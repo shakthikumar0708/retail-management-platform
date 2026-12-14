@@ -129,6 +129,9 @@ async function loadWorkspace() {
 async function selectBusiness(businessId) {
   const item = businesses.find(b => b.id === businessId);
   if (!item) return;
+  if (activeBusiness && activeBusiness.id !== item.id && window.resetPosForBusiness) {
+    window.resetPosForBusiness();
+  }
   activeBusiness = item;
   activeRole = item.role;
   branches = item.branches;
