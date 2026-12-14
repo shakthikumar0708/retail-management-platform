@@ -221,16 +221,12 @@ function updatePosCart() {
     $("#pos-points-hint").textContent = "Find a membership card to use points. 100 points = ₹10 off.";
   }
   $("#pos-payment-amount").value = totals.total.toFixed(2);
-  const valid = lines.length > 0 && lines.every(([id, qty]) => qty > 0 && qty <= posStockFor(id));
-  const pointsValid = totals.redeemPoints === 0 || (
-    posMember && totals.redeemPoints <= posMember.points_balance && totals.discount < totals.beforeDiscount
-  );
-  $("#pos-checkout").disabled = !valid || !pointsValid || totals.total <= 0 || !["owner", "manager", "cashier"].includes(activeRole);
   updatePaymentSummary();
 }
 
 function updatePaymentSummary() {
-  const total = currentPosTotals().total;
+  const totals = currentPosTotals();
+  const total = totals.total;
   const received = Number($("#pos-payment-amount").value || 0);
   const method = $("#pos-payment-method").value;
   const balance = posRound(total - received);
@@ -244,6 +240,15 @@ function updatePaymentSummary() {
     $("#pos-balance-label").textContent = received === total ? "Balance due" : "Amount mismatch";
     $("#pos-balance-amount").textContent = rupees(0);
   }
+
+  const lines = Array.from(posCart.entries());
+  const stockValid = lines.length > 0 && lines.every(([id, qty]) => qty > 0 && qty <= posStockFor(id));
+  const pointsValid = totals.redeemPoints === 0 || (
+    posMember && totals.redeemPoints <= posMember.points_balance && totals.discount < totals.beforeDiscount
+  );
+  const paymentValid = received >= total && (method === "cash" || received === total);
+  const roleValid = ["owner", "manager", "cashier"].includes(activeRole);
+  $("#pos-checkout").disabled = !stockValid || !pointsValid || !paymentValid || total <= 0 || !roleValid;
 }
 
 async function lookupMembershipCard() {
