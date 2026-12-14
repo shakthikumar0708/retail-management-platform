@@ -19,10 +19,10 @@ from .db import get_db
 from .dependencies import (
     ensure_branch_access, get_current_user, get_membership, require_permission, scoped_branch_ids,
 )
-from .models import AuditLog, AuthSession, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, Product, User, UserBranchAccess
+from .models import AuditLog, AuthSession, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, PlatformAdmin, Product, User, UserBranchAccess
 from .schemas import (
     AcceptInvitationRequest, BranchCreate, BusinessCreate, InventoryUpsert, LoginRequest,
-    MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest,
+    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest,
 )
 from .security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from .settings import settings
@@ -190,34 +190,9 @@ def health():
     return {"status": "ok", "service": settings.app_name, "environment": settings.app_env}
 
 
-@app.post("/api/v1/auth/register", status_code=201, tags=["authentication"])
-@limiter.limit("3/hour")
-def register(request: Request, payload: RegisterRequest, db: Db, response: Response):
-    email = payload.email.lower()
-    if db.scalar(select(User.id).where(User.email == email)):
-        raise HTTPException(status_code=409, detail="An account with this email already exists.")
-    user = User(
-        email=email, full_name=payload.owner_full_name, mobile=payload.mobile,
-        password_hash=hash_password(payload.password),
-    )
-    business = Business(name=payload.business_name, operating_mode="single_store")
-    db.add_all([user, business])
-    db.flush()
-    branch = Branch(
-        business_id=business.id, code="MAIN", name=payload.first_branch_name,
-        status="active", address={},
-    )
-    membership = BusinessMembership(business_id=business.id, user_id=user.id, role="owner", status="active")
-    db.add_all([branch, membership])
-    db.flush()
-    audit(db, business.id, user.id, "business.registered", "business", business.id)
-    commit_or_conflict(db)
-    session_payload = issue_auth_session(db, response, user, owner_access=True)
-    return {
-        **session_payload,
-        "business": {"id": str(business.id), "name": business.name, "operating_mode": business.operating_mode},
-        "first_branch": {"id": str(branch.id), "name": branch.name, "code": branch.code},
-    }
+@app.post("/api/v1/auth/register", status_code=403, tags=["authentication"])
+def register_disabled():
+    raise HTTPException(status_code=403, detail="Public business registration is disabled. Contact the Master Admin.")
 
 
 @app.post("/api/v1/auth/login", tags=["authentication"])
@@ -229,14 +204,16 @@ def login(request: Request, payload: LoginRequest, db: Db, response: Response):
     if user is None or not password_ok or user.status != "active":
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
 
-    # Resolve the account's access scope from trusted database assignments.
-    # Owners enter the business-wide workspace; branch staff enter their sole assigned store.
+    # Master Admin accounts are explicitly provisioned and stored separately.
+    is_platform_admin = db.scalar(select(PlatformAdmin.user_id).where(
+        PlatformAdmin.user_id == user.id, PlatformAdmin.active.is_(True)
+    )) is not None
     owner_membership = db.scalar(select(BusinessMembership.id).where(
         BusinessMembership.user_id == user.id,
-        BusinessMembership.role == "owner",
+        BusinessMembership.role.in_({"owner", "admin"}),
         BusinessMembership.status == "active",
     ))
-    owner_access = owner_membership is not None
+    owner_access = is_platform_admin or owner_membership is not None
     scoped_business_id = None
     scoped_branch_id = None
 
@@ -352,6 +329,14 @@ def logout(db: Db, user: CurrentUser, response: Response):
 
 @app.get("/api/v1/auth/me", tags=["authentication"])
 def me(db: Db, user: CurrentUser):
+    platform_admin = db.get(PlatformAdmin, user.id)
+    if platform_admin is not None and platform_admin.active:
+        return {
+            "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
+            "businesses": [],
+            "access_mode": "platform_admin",
+            "active_branch_id": None,
+        }
     query = select(BusinessMembership, Business).join(Business, Business.id == BusinessMembership.business_id).where(
         BusinessMembership.user_id == user.id,
         BusinessMembership.status == "active",
@@ -389,27 +374,184 @@ def me(db: Db, user: CurrentUser):
     }
 
 
-@app.post("/api/v1/businesses", status_code=201, tags=["businesses"])
-def create_business(payload: BusinessCreate, db: Db, user: CurrentUser):
-    if getattr(user, "auth_owner_access", False) is not True:
-        raise HTTPException(status_code=403, detail="Only an owner-wide login can create another business.")
-    active_owner = db.scalar(select(BusinessMembership.id).where(
-        BusinessMembership.user_id == user.id,
-        BusinessMembership.role == "owner",
-        BusinessMembership.status == "active",
-    ))
-    if active_owner is None:
-        raise HTTPException(status_code=403, detail="An active owner membership is required to create another business.")
+
+def require_platform_admin(db: Session, user: User) -> None:
+    admin = db.get(PlatformAdmin, user.id)
+    if admin is None or not admin.active:
+        raise HTTPException(status_code=403, detail="Master Admin access is required.")
+
+
+@app.get("/api/v1/master/overview", tags=["master-admin"])
+def master_overview(db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    return {
+        "businesses": db.scalar(select(func.count()).select_from(Business).where(Business.archived_at.is_(None))) or 0,
+        "branches": db.scalar(select(func.count()).select_from(Branch).where(Branch.status == "active")) or 0,
+        "users": db.scalar(select(func.count()).select_from(User)) or 0,
+        "pending_invitations": db.scalar(select(func.count()).select_from(MemberInvitation).where(
+            MemberInvitation.accepted_at.is_(None), MemberInvitation.expires_at > datetime.now(timezone.utc)
+        )) or 0,
+    }
+
+
+@app.get("/api/v1/master/businesses", tags=["master-admin"])
+def master_list_businesses(db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    businesses = db.scalars(select(Business).order_by(Business.created_at.desc())).all()
+    items = []
+    for business in businesses:
+        branch_count = db.scalar(select(func.count()).select_from(Branch).where(
+            Branch.business_id == business.id, Branch.status == "active"
+        )) or 0
+        member_count = db.scalar(select(func.count()).select_from(BusinessMembership).where(
+            BusinessMembership.business_id == business.id, BusinessMembership.status == "active"
+        )) or 0
+        items.append({
+            "id": str(business.id), "name": business.name,
+            "operating_mode": business.operating_mode,
+            "status": "archived" if business.archived_at else "active",
+            "branch_count": branch_count, "user_count": member_count,
+            "created_at": business.created_at.isoformat() if business.created_at else None,
+        })
+    return {"items": items}
+
+
+@app.post("/api/v1/master/businesses", status_code=201, tags=["master-admin"])
+def master_create_business(payload: MasterBusinessCreate, db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
     business = Business(name=payload.business_name, operating_mode="single_store")
     db.add(business)
     db.flush()
-    branch = Branch(business_id=business.id, code=f"BR-{uuid.uuid4().hex[:6].upper()}", name=payload.first_branch_name)
-    membership = BusinessMembership(business_id=business.id, user_id=user.id, role="owner", status="active")
-    db.add_all([branch, membership])
+    branch = Branch(
+        business_id=business.id, code="MAIN", name=payload.first_branch_name,
+        status="active", address={},
+    )
+    db.add(branch)
     db.flush()
-    audit(db, business.id, user.id, "business.created", "business", business.id)
+    audit(db, business.id, user.id, "master.business_created", "business", business.id)
     commit_or_conflict(db)
-    return {"id": str(business.id), "name": business.name, "operating_mode": business.operating_mode, "first_branch": {"id": str(branch.id), "name": branch.name}}
+    return {
+        "id": str(business.id), "name": business.name,
+        "operating_mode": business.operating_mode,
+        "first_branch": {"id": str(branch.id), "name": branch.name, "code": branch.code},
+    }
+
+
+@app.get("/api/v1/master/businesses/{business_id}/branches", tags=["master-admin"])
+def master_list_branches(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    business = db.get(Business, business_id)
+    if business is None:
+        raise HTTPException(status_code=404, detail="Business not found.")
+    branches = db.scalars(select(Branch).where(
+        Branch.business_id == business_id, Branch.status != "archived"
+    ).order_by(Branch.name)).all()
+    return {"items": [{"id": str(b.id), "name": b.name, "code": b.code, "status": b.status} for b in branches]}
+
+
+@app.post("/api/v1/master/businesses/{business_id}/branches", status_code=201, tags=["master-admin"])
+def master_create_branch(business_id: uuid.UUID, payload: BranchCreate, db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    business = db.get(Business, business_id)
+    if business is None or business.archived_at is not None:
+        raise HTTPException(status_code=404, detail="Business not found.")
+    branch = Branch(business_id=business_id, name=payload.name, code=payload.code, status="active")
+    db.add(branch)
+    db.flush()
+    count = db.scalar(select(func.count()).select_from(Branch).where(
+        Branch.business_id == business_id, Branch.status == "active"
+    )) or 0
+    business.operating_mode = "multi_branch" if count > 1 else "single_store"
+    audit(db, business_id, user.id, "master.branch_created", "branch", branch.id, branch.id)
+    commit_or_conflict(db)
+    return {"id": str(branch.id), "name": branch.name, "code": branch.code, "operating_mode": business.operating_mode}
+
+
+@app.post("/api/v1/master/businesses/{business_id}/invitations", status_code=201, tags=["master-admin"])
+def master_create_invitation(business_id: uuid.UUID, payload: MasterInvitationCreate, db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    business = db.get(Business, business_id)
+    if business is None or business.archived_at is not None:
+        raise HTTPException(status_code=404, detail="Business not found.")
+    if payload.role in {"owner", "admin"} and payload.branch_ids:
+        raise HTTPException(status_code=422, detail="Business Admin and Owner accounts have access to all branches; leave branch selection empty.")
+    if payload.role not in {"owner", "admin"} and len(payload.branch_ids) != 1:
+        raise HTTPException(status_code=422, detail="Select exactly one branch for a store-level account.")
+    if len(set(payload.branch_ids)) != len(payload.branch_ids):
+        raise HTTPException(status_code=422, detail="Duplicate branch IDs are not allowed.")
+    branches = db.scalars(select(Branch).where(
+        Branch.business_id == business_id, Branch.id.in_(payload.branch_ids), Branch.status == "active"
+    )).all() if payload.branch_ids else []
+    if len(branches) != len(payload.branch_ids):
+        raise HTTPException(status_code=422, detail="One or more branches are invalid for this business.")
+    email = payload.email.lower()
+    existing_user = db.scalar(select(User).where(User.email == email))
+    if existing_user and db.scalar(select(BusinessMembership.id).where(
+        BusinessMembership.business_id == business_id, BusinessMembership.user_id == existing_user.id
+    )):
+        raise HTTPException(status_code=409, detail="This user already belongs to the business.")
+    now = datetime.now(timezone.utc)
+    pending = db.scalars(select(MemberInvitation).where(
+        MemberInvitation.business_id == business_id, MemberInvitation.email == email,
+        MemberInvitation.accepted_at.is_(None),
+    )).all()
+    for item in pending:
+        item.expires_at = now
+    raw_token = secrets.token_urlsafe(40)
+    invitation = MemberInvitation(
+        business_id=business_id, email=email, role=payload.role,
+        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        branch_ids=[str(branch.id) for branch in branches],
+        invited_by=user.id, expires_at=now + timedelta(hours=48),
+    )
+    db.add(invitation)
+    db.flush()
+    audit(db, business_id, user.id, "master.user_invited", "invitation", invitation.id, metadata={"role": payload.role, "email": email})
+    commit_or_conflict(db)
+    return {
+        "invitation_id": str(invitation.id), "email": email, "role": payload.role,
+        "branch_ids": [str(branch.id) for branch in branches],
+        "expires_at": invitation.expires_at.isoformat(),
+        "one_time_invitation_token": raw_token,
+        "delivery_note": "Copy and share this token privately. It is displayed only once.",
+    }
+
+
+@app.get("/api/v1/master/businesses/{business_id}/members", tags=["master-admin"])
+def master_list_members(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    business = db.get(Business, business_id)
+    if business is None:
+        raise HTTPException(status_code=404, detail="Business not found.")
+    rows = db.execute(select(BusinessMembership, User).join(
+        User, User.id == BusinessMembership.user_id
+    ).where(BusinessMembership.business_id == business_id).order_by(User.full_name)).all()
+    return {"items": [{
+        "membership_id": str(m.id), "user_id": str(u.id), "name": u.full_name,
+        "email": u.email, "mobile": u.mobile, "role": m.role,
+        "status": m.status, "account_status": u.status,
+    } for m, u in rows]}
+
+
+@app.patch("/api/v1/master/users/{user_id}/status", tags=["master-admin"])
+def master_update_user_status(user_id: uuid.UUID, payload: MemberStatusUpdate, db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    target = db.get(User, user_id)
+    if target is None or db.get(PlatformAdmin, user_id) is not None:
+        raise HTTPException(status_code=404, detail="User not found.")
+    target.status = "active" if payload.active else "disabled"
+    target.token_version += 1
+    now = datetime.now(timezone.utc)
+    db.query(AuthSession).filter(AuthSession.user_id == target.id, AuthSession.revoked_at.is_(None)).update(
+        {AuthSession.revoked_at: now}, synchronize_session=False
+    )
+    db.commit()
+    return {"user_id": str(target.id), "status": target.status}
+
+
+@app.post("/api/v1/businesses", status_code=403, tags=["businesses"])
+def create_business_disabled():
+    raise HTTPException(status_code=403, detail="Only the Master Admin can create businesses.")
 
 
 @app.get("/api/v1/businesses/{business_id}", tags=["businesses"])
@@ -456,46 +598,9 @@ def create_branch(business_id: uuid.UUID, payload: BranchCreate, db: Db, user: C
     return {"id": str(branch.id), "name": branch.name, "code": branch.code, "operating_mode": business.operating_mode}
 
 
-@app.post("/api/v1/businesses/{business_id}/members/invitations", status_code=201, tags=["members"])
-def create_member_invitation(business_id: uuid.UUID, payload: MemberInviteCreate, db: Db, user: CurrentUser):
-    owner = membership_or_404(db, user, business_id)
-    require_permission(owner, "members:write")
-    if len(set(payload.branch_ids)) != len(payload.branch_ids):
-        raise HTTPException(status_code=422, detail="Duplicate branch IDs are not allowed.")
-    branches = db.scalars(select(Branch).where(
-        Branch.business_id == business_id, Branch.id.in_(payload.branch_ids), Branch.status == "active"
-    )).all()
-    if len(branches) != len(payload.branch_ids):
-        raise HTTPException(status_code=422, detail="One or more branches are invalid for this business.")
-    email = payload.email.lower()
-    existing_user = db.scalar(select(User).where(User.email == email))
-    if existing_user and db.scalar(select(BusinessMembership.id).where(
-        BusinessMembership.business_id == business_id, BusinessMembership.user_id == existing_user.id
-    )):
-        raise HTTPException(status_code=409, detail="This user already belongs to the business.")
-    now = datetime.now(timezone.utc)
-    pending = db.scalars(select(MemberInvitation).where(
-        MemberInvitation.business_id == business_id,
-        MemberInvitation.email == email,
-        MemberInvitation.accepted_at.is_(None),
-    )).all()
-    for item in pending:
-        item.expires_at = now
-    raw_token = secrets.token_urlsafe(40)
-    invitation = MemberInvitation(
-        business_id=business_id, email=email, role=payload.role,
-        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
-        branch_ids=[str(branch.id) for branch in branches],
-        invited_by=user.id, expires_at=now + timedelta(hours=48),
-    )
-    db.add(invitation)
-    audit(db, business_id, user.id, "member.invited", "invitation", invitation.id, metadata={"role": payload.role})
-    commit_or_conflict(db)
-    return {
-        "invitation_id": str(invitation.id), "email": invitation.email, "role": invitation.role,
-        "expires_at": invitation.expires_at.isoformat(), "one_time_invitation_token": raw_token,
-        "delivery_note": "Share this token only with the invited person. It is not shown again.",
-    }
+@app.post("/api/v1/businesses/{business_id}/members/invitations", status_code=403, tags=["members"])
+def business_invitation_disabled(business_id: uuid.UUID):
+    raise HTTPException(status_code=403, detail="Only the Master Admin can create login invitations.")
 
 
 @app.post("/api/v1/auth/accept-invitation", status_code=201, tags=["authentication"])
@@ -545,6 +650,10 @@ def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db
     )).all()
     if len(valid_branches) != len(invitation.branch_ids):
         raise HTTPException(status_code=409, detail="One or more invited branches are no longer available.")
+    if invitation.role in {"owner", "admin"} and invitation.branch_ids:
+        raise HTTPException(status_code=409, detail="Business-wide invitations cannot include branch restrictions.")
+    if invitation.role not in {"owner", "admin"} and len(valid_branches) != 1:
+        raise HTTPException(status_code=409, detail="Store staff invitations must have exactly one active branch.")
     db.add_all([
         UserBranchAccess(business_id=invitation.business_id, membership_id=membership.id, branch_id=branch.id)
         for branch in valid_branches
@@ -552,18 +661,20 @@ def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db
     invitation.accepted_at = now
     audit(db, invitation.business_id, invited_user.id, "member.invitation_accepted", "membership", membership.id)
     commit_or_conflict(db)
-    first_assigned_branch = valid_branches[0]
+    business_wide_access = invitation.role in {"owner", "admin"}
+    first_assigned_branch = valid_branches[0] if valid_branches else None
     session_payload = issue_auth_session(
         db, response, invited_user,
-        owner_access=False,
-        business_id=invitation.business_id,
-        branch_id=first_assigned_branch.id,
+        owner_access=business_wide_access,
+        business_id=None if business_wide_access else invitation.business_id,
+        branch_id=None if business_wide_access else first_assigned_branch.id,
     )
     return {
         **session_payload,
         "user": {"id": str(invited_user.id), "email": invited_user.email, "full_name": invited_user.full_name},
         "business": {"id": str(business.id), "name": business.name},
         "role": membership.role, "branch_ids": [str(branch.id) for branch in valid_branches],
+        "access_mode": "business_all_branches" if business_wide_access else "single_branch",
     }
 
 
