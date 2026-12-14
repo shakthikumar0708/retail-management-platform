@@ -276,7 +276,7 @@ function updatePaymentSummary() {
 }
 
 function normalizePosMobile(value) {
-  let digits = String(value || "").replace(/\\D/g, "");
+  let digits = String(value || "").replace(/\D/g, "");
   if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
   else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
   return digits;
@@ -342,12 +342,15 @@ async function searchPosMembers(autoSelectExact = false) {
     );
     const matches = result.items || [];
     const normalizedTerm = normalizePosMobile(term);
-    const exact = matches.find(customer =>
+    const exactCardOrMobile = matches.find(customer =>
       customer.card_code.toUpperCase() === term.toUpperCase()
       || (customer.card_aliases || []).some(code => code.toUpperCase() === term.toUpperCase())
       || (normalizedTerm.length >= 7 && normalizePosMobile(customer.mobile) === normalizedTerm)
-      || customer.full_name.toLowerCase() === term.toLowerCase()
     );
+    const exactName = matches.length === 1 && matches[0].full_name.toLowerCase() === term.toLowerCase()
+      ? matches[0]
+      : null;
+    const exact = exactCardOrMobile || exactName;
     if (autoSelectExact && exact) {
       selectPosMember(exact);
       return;
