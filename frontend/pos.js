@@ -168,24 +168,26 @@ function closePosTransaction(transactionId) {
   const hasContent = posTransactionItemCount(tx) > 0 || tx.member || tx.customerName || tx.customerMobile;
   if (hasContent && !window.confirm("Discard " + tx.label + "? Its unsaved bill items will be removed.")) return;
   const wasActive = tx.id === activePosTransactionId;
+  saveActivePosTransaction();
   posTransactions = posTransactions.filter(item => item.id !== transactionId);
-  if (!posTransactions.length) {
-    const fresh = newPosTransactionState();
-    posTransactions.push(fresh);
-    activePosTransactionId = fresh.id;
-  } else if (wasActive) {
-    activePosTransactionId = posTransactions[0].id;
+  if (wasActive) {
+    activePosTransactionId = null;
+    if (!posTransactions.length) {
+      const fresh = newPosTransactionState();
+      posTransactions.push(fresh);
+    }
+    switchPosTransaction(posTransactions[0].id);
+  } else {
+    renderPosTransactionTabs();
   }
-  if (wasActive) switchPosTransaction(activePosTransactionId);
-  else renderPosTransactionTabs();
 }
 
-function removeCompletedPosTransaction() {
+async function removeCompletedPosTransaction() {
   const completedId = activePosTransactionId;
   posTransactions = posTransactions.filter(item => item.id !== completedId);
-  activePosTransactionId = posTransactions[0]?.id || null;
-  if (activePosTransactionId) {
-    switchPosTransaction(activePosTransactionId);
+  activePosTransactionId = null;
+  if (posTransactions.length) {
+    await switchPosTransaction(posTransactions[0].id);
   } else {
     posCart = new Map();
     posCheckoutKey = null;
@@ -670,22 +672,19 @@ async function completePosSale() {
   try {
     const sale = await api("/businesses/" + activeBusiness.id + "/sales", { method: "POST", body: JSON.stringify(payload) });
     posLastSale = sale;
+    await removeCompletedPosTransaction();
     renderReceipt(sale);
-    posCart.clear();
-    posCheckoutKey = null;
-    clearMembershipCard();
-    $("#pos-redeem-points").value = "0";
-    $("#pos-payment-amount").value = "0.00";
-    $("#pos-payment-reference").value = "";
-    $("#pos-payment-method").value = "cash";
-    updatePosCart();
     const refreshTasks = [loadPosStock(), loadInventory(), loadSalesHistory()];
     if (["owner", "manager"].includes(activeRole)) refreshTasks.push(loadSalesReport());
     await Promise.all(refreshTasks);
     const loyaltyMessage = sale.membership_card_code
       ? " " + sale.loyalty_points_earned + " points earned; member balance is now " + (sale.customer_points_balance ?? "updated") + "."
       : "";
-    posMessage("#pos-message", "Sale completed. Invoice " + sale.invoice_number + " was saved." + loyaltyMessage, "success");
+    const receiptStatus = $("#receipt-status");
+    if (receiptStatus) {
+      receiptStatus.textContent = "Sale completed. Invoice " + sale.invoice_number + " was saved." + loyaltyMessage;
+      receiptStatus.className = "message success";
+    }
   } catch (error) {
     posMessage("#pos-message", error.message, "error");
     await loadPosStock();
@@ -745,7 +744,15 @@ function renderReceipt(sale) {
   payment.textContent = "Payment: " + sale.payments.map(p => p.method.toUpperCase() + " " + rupees(p.amount)).join(" · ");
   details.append(heading, customer, table, totals, payment);
   receipt.classList.remove("hidden");
-  receipt.scrollIntoView({ behavior: "smooth", block: "start" });
+  const pending = $("#receipt-pending-drafts");
+  if (pending) {
+    const count = posTransactions.length;
+    pending.textContent = count
+      ? count + " other open bill" + (count === 1 ? " is" : "s are") + " saved in Sales & POS. Select New sale to continue billing."
+      : "This completed bill is saved in Sales History.";
+  }
+  if (window.location.hash !== "#receipt-view") window.location.hash = "#receipt-view";
+  window.scrollTo(0, 0);
 }
 
 async function loadSalesHistory() {
@@ -791,7 +798,6 @@ async function openSaleReceipt(saleId) {
     const sale = await api("/businesses/" + activeBusiness.id + "/sales/" + saleId);
     posLastSale = sale;
     renderReceipt(sale);
-    location.hash = "#pos";
   } catch (error) {
     posMessage("#sales-history-message", error.message, "error");
   }
@@ -857,6 +863,12 @@ window.initPosWorkspace = async function() {
   $("#pos-store-name").textContent = activeBusiness.name;
   $("#pos-cashier-name").textContent = currentUser ? currentUser.full_name : "—";
   populateBranchFilters();
+  ensurePosTransaction();
+  const currentTx = activePosTransaction();
+  if (currentTx?.branchId && Array.from($("#pos-branch").options).some(option => option.value === currentTx.branchId)) {
+    $("#pos-branch").value = currentTx.branchId;
+  }
+  if (currentTx) resetPosFieldsForTransaction(currentTx);
   const today = posToday();
   ["#sales-from", "#sales-to", "#report-from", "#report-to"].forEach(selector => {
     if (!$(selector).value) $(selector).value = today;
@@ -879,10 +891,11 @@ window.refreshPosData = async function() {
 };
 
 $("#pos-branch").addEventListener("change", async () => {
-  posCart.clear();
-  posCheckoutKey = null;
+  const tx = activePosTransaction();
+  if (tx) tx.branchId = $("#pos-branch").value;
   await loadPosStock();
-  posMessage("#pos-message", "Selling branch changed. The cart was cleared.", "info");
+  saveActivePosTransaction();
+  posMessage("#pos-message", "Selling branch updated for this bill. Its products were kept.", "info");
 });
 $("#pos-product-search").addEventListener("input", renderPosProducts);
 $("#pos-product-search").addEventListener("keydown", event => {
@@ -912,6 +925,16 @@ $("#pos-product-search").addEventListener("keydown", event => {
 });
 $("#pos-focus-search").addEventListener("click", () => $("#pos-product-search").focus());
 $("#pos-new-transaction").addEventListener("click", startNewPosTransaction);
+$("#pos-add-transaction").addEventListener("click", createPosTransaction);
+$("#receipt-new-sale").addEventListener("click", () => {
+  ensurePosTransaction();
+  if (activePosTransaction()) switchPosTransaction(activePosTransactionId);
+  window.location.hash = "#pos";
+  $("#pos-product-search").focus();
+});
+$("#receipt-back-to-sales").addEventListener("click", () => {
+  window.location.hash = "#sales-history";
+});
 $("#pos-lookup-member").addEventListener("click", lookupMembershipCard);
 $("#pos-membership-card").addEventListener("input", () => {
   if (posMember) {
