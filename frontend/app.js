@@ -168,12 +168,14 @@ document.querySelectorAll(".sidebar nav a").forEach(link => {
 
 function showWorkspace() {
   authScreen.classList.add("hidden");
+  if (document.querySelector("#master-admin-screen")) document.querySelector("#master-admin-screen").classList.add("hidden");
   workspace.classList.remove("hidden");
   activateWorkspacePage();
 }
 
 function showAuth() {
   workspace.classList.add("hidden");
+  if (document.querySelector("#master-admin-screen")) document.querySelector("#master-admin-screen").classList.add("hidden");
   authScreen.classList.remove("hidden");
 }
 
@@ -188,6 +190,12 @@ function setRoleVisibility() {
 async function loadWorkspace() {
   const me = await api("/auth/me");
   currentUser = me.user;
+  if (me.access_mode === "platform_admin") {
+    authScreen.classList.add("hidden");
+    workspace.classList.add("hidden");
+    if (window.loadMasterAdmin) await window.loadMasterAdmin(me);
+    return;
+  }
   businesses = me.businesses;
   $("#user-name").textContent = currentUser.full_name;
   $("#user-email").textContent = currentUser.email;
@@ -497,3 +505,13 @@ document.addEventListener("visibilitychange", () => {
 });
 
 restoreSessionOnLoad();
+
+
+// Shared authenticated API for the separate Master Admin control center.
+window.retailApi = api;
+window.retailSignOut = async function () {
+  try { await api("/auth/logout", { method: "POST" }); } catch { /* clear local state even if offline */ }
+  clearSession();
+  showAuth();
+  showMessage($("#auth-message"), "You have signed out.", "success");
+};
