@@ -44,6 +44,7 @@ const WORKSPACE_PAGES = {
   "catalogue": { title: "Products", breadcrumb: "WORKSPACE / CATALOGUE / PRODUCTS" },
   "inventory": { title: "Inventory", breadcrumb: "WORKSPACE / STOCK CONTROL / INVENTORY" },
   "branches": { title: "Branches", breadcrumb: "WORKSPACE / STORE NETWORK / BRANCHES" },
+  "customers": { title: "Customers & Membership Cards", breadcrumb: "WORKSPACE / CUSTOMER LOYALTY / MEMBERS" },
   "team": { title: "Team Access", breadcrumb: "WORKSPACE / PEOPLE / TEAM ACCESS" }
 };
 
@@ -137,6 +138,7 @@ async function selectBusiness(businessId) {
   renderBranches();
   await Promise.all([loadProducts(), loadInventory()]);
   if (window.initPosWorkspace) await window.initPosWorkspace();
+  if (window.initCustomerPage) await window.initCustomerPage();
 }
 
 function renderBranches() {
