@@ -383,6 +383,8 @@ def me(db: Db, user: CurrentUser):
 
 @app.post("/api/v1/businesses", status_code=201, tags=["businesses"])
 def create_business(payload: BusinessCreate, db: Db, user: CurrentUser):
+    if getattr(user, "auth_owner_access", False) is not True:
+        raise HTTPException(status_code=403, detail="Only an owner-wide login can create another business.")
     business = Business(name=payload.business_name, operating_mode="single_store")
     db.add(business)
     db.flush()
