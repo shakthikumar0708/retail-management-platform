@@ -255,7 +255,7 @@ class CustomerPointsLedger(Base):
     __tablename__ = "customer_points_ledger"
     __table_args__ = (
         ForeignKeyConstraint(["business_id", "customer_id"], ["customers.business_id", "customers.id"], ondelete="CASCADE"),
-        ForeignKeyConstraint(["business_id", "sale_id"], ["sales.business_id", "sales.id"], ondelete="SET NULL"),
+        ForeignKeyConstraint(["business_id", "sale_id"], ["sales.business_id", "sales.id"]),
         CheckConstraint("points_delta <> 0", name="ck_points_ledger_delta_nonzero"),
         CheckConstraint("entry_type IN ('earn','redeem','gift_redeem','adjustment')", name="ck_points_ledger_type"),
         Index("ix_points_ledger_customer_created", "business_id", "customer_id", "created_at"),
