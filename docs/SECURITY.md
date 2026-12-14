@@ -58,3 +58,13 @@ JWTs are held in JavaScript memory by the included preview, not localStorage. A 
 - The browser does not calculate or award points independently; the API checks balances and calculates earning/redemption on the server.
 - Membership card numbers are identifiers, not passwords or account authentication factors. Protect customer directory access with normal account permissions.
 - Cash overpayment is stored separately as change due; revenue and payment-method reporting use the amount applied to the invoice, not the excess cash handed over.
+
+## Persistent authentication and branch scope
+
+- Access tokens are short-lived. The browser obtains replacement tokens through a rotating refresh token cookie rather than putting access or refresh tokens in web storage.
+- The refresh cookie is HttpOnly, SameSite=Lax, Secure in production, and scoped to the authentication routes. Only a SHA-256 hash of the refresh secret is stored in auth_sessions.
+- Refresh secrets rotate on every use; logout increments the user token version and revokes active database sessions.
+- Branch staff login requires an active branch ID and an explicit UserBranchAccess row. The branch and business identifiers are signed into the access token.
+- get_membership, ensure_branch_access, and scoped_branch_ids enforce the signed branch context across business, inventory, sales and reporting endpoints. UI filtering is supplemental, not the security boundary.
+- Owner-wide tokens can access only businesses where that account has an active owner membership. Supplying an owner branch ID does not reduce owner access.
+- Branch staff cannot create additional businesses through the owner business-creation route.
