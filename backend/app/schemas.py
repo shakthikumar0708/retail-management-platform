@@ -114,6 +114,13 @@ class SalePaymentInput(StrictModel):
     amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     reference: str | None = Field(default=None, max_length=120)
 
+    @field_validator("amount")
+    @classmethod
+    def payment_amount_must_be_whole_rupees(cls, value: Decimal) -> Decimal:
+        if value != value.to_integral_value():
+            raise ValueError("POS payment amounts must be whole rupees; paise are not accepted.")
+        return value
+
 
 
 
