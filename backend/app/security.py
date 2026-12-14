@@ -25,6 +25,9 @@ def create_access_token(user_id: uuid.UUID, token_version: int, *, business_id: 
         "sub": str(user_id), "ver": token_version, "iss": settings.jwt_issuer,
         "aud": settings.jwt_audience, "iat": int(now.timestamp()),
         "nbf": int(now.timestamp()), "exp": int(expires_at.timestamp()), "jti": str(uuid.uuid4()),
+        "owner_access": owner_access,
+        "business_id": str(business_id) if business_id else None,
+        "branch_id": str(branch_id) if branch_id else None,
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm="HS256"), int(expires_at.timestamp())
 
