@@ -406,19 +406,6 @@ $("#product-form").addEventListener("submit", async event => {
   } catch (error) { showMessage($("#workspace-message"), error.message, "error"); }
 });
 
-$("#branch-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  try {
-    await api("/businesses/" + activeBusiness.id + "/branches", { method: "POST", body: JSON.stringify(formObject(event.currentTarget)) });
-    event.currentTarget.reset();
-    const me = await api("/auth/me");
-    businesses = me.businesses;
-    await selectBusiness(activeBusiness.id);
-    $("#mode-pill").textContent = activeBusiness.operating_mode === "multi_branch" ? "Multi-branch" : "Single store";
-    showMessage($("#workspace-message"), "Branch created. Business view is now updated.", "success");
-  } catch (error) { showMessage($("#workspace-message"), error.message, "error"); }
-});
-
 $("#inventory-form").addEventListener("submit", async event => {
   event.preventDefault();
   const form = formObject(event.currentTarget);

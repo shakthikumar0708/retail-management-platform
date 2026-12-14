@@ -60,14 +60,14 @@ All endpoints are under /api/v1.
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | /auth/register | Create owner account + business + first branch |
+| POST | /auth/register | Disabled; Master Admin provisioning is performed by the offline bootstrap command |
 | POST | /auth/login | Sign in |
 | POST | /auth/logout | Revoke current user's access tokens |
 | GET | /auth/me | Current user and accessible businesses/branches |
 | POST | /auth/accept-invitation | Accept one-time team invite |
-| POST | /businesses | Create another business for signed-in account |
+| POST | /businesses | Disabled; only Master Admin can create businesses |
 | GET | /businesses/{id}/branches | List branches visible to caller |
-| POST | /businesses/{id}/branches | Owner creates a branch |
+| POST | /businesses/{id}/branches | Disabled for business users; only Master Admin can create branches |
 | POST | /businesses/{id}/members/invitations | Owner invites a manager/cashier |
 | GET | /businesses/{id}/products | Search/list business catalogue |
 | POST | /businesses/{id}/products | Owner creates product |
@@ -79,12 +79,12 @@ Swagger docs are available only outside production. The sales endpoints are docu
 
 ## Role permissions
 
-| Capability | Owner | Manager | Cashier |
+| Capability | Business Admin | Store Manager | Cashier / Staff |
 |---|---:|---:|---:|
 | View business | Yes | Yes | Yes |
 | View branches | All | Assigned | Assigned |
-| Create branches | Yes | No | No |
-| Manage team access | Yes | No | No |
+| Create branches / manage hierarchy | No (Master Admin only) | No | No |
+| Create users / change roles / branch assignments | No (Master Admin only) | No | No |
 | View products | Yes | Yes | Yes |
 | Create/edit product catalogue | Yes | No | No |
 | View inventory | All | Assigned | Assigned |
@@ -181,30 +181,25 @@ The POS amount-received field represents the amount handed over by the customer.
 Business creation and login-account provisioning are controlled centrally. Public self-registration is disabled. Existing RetailOS sign-in and invitation acceptance remain the only entry points:
 
 - Sign in automatically routes a provisioned Platform Admin to the Master Admin control center.
-- Business Owners and Business Admins enter their business-wide workspace.
+- Business Admins enter their business-wide workspace. Legacy Business Owner accounts remain supported for compatibility.
 - Store Managers, Cashiers and Staff are restricted to their assigned store.
 - The existing **Accept invite** tab accepts one-time invitation tokens created by the Master Admin.
-- Business Admins cannot create businesses or login invitations.
+- Business Admins cannot create businesses, branches, employee accounts or invitations, or change reporting lines and branch assignments.
 
 ### Provision the first Master Admin
 
-After configuring the database and running migrations:
+After the Docker stack is running and Alembic migrations have completed, run this from the repository root in PowerShell (replace the email and name with your own values):
 
-```bash
-cd backend
-alembic upgrade head
-export MASTER_ADMIN_EMAIL="admin@example.com"
-export MASTER_ADMIN_NAME="Platform Administrator"
-export MASTER_ADMIN_PASSWORD="<use-a-unique-password-of-at-least-16-characters>"
-python -m scripts.create_master_admin
+```powershell
+docker compose --env-file .env -f infra/docker-compose.yml exec api python -m scripts.create_master_admin --email "admin@example.com" --name "Platform Administrator"
 ```
 
-Set `MASTER_ADMIN_MOBILE` optionally. The bootstrap script creates the login user and grants platform-admin status. There is no public Master Admin registration endpoint. Keep the bootstrap password in a secret manager and do not commit it to the repository.
+The command prompts for the password twice without displaying it. Use a unique password of at least 16 characters. An optional mobile number can be supplied with `--mobile`. The script refuses to promote an existing ordinary user account. There is no public Master Admin registration endpoint.
 
 ### Master Admin capabilities
 
 - Create businesses and their initial branch.
-- Add branches to existing businesses.
+- Add branches to existing businesses; business users have read-only branch directory access.
 - Create one-time invitations for Business Owners, Business Admins, Store Managers, Cashiers and Staff.
 - Assign store-level users to one branch and optionally assign their reporting manager.
 - View business members and suspend/reactivate user accounts. Suspending a user revokes their active refresh sessions.
