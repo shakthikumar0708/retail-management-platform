@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .db import get_db
 from .dependencies import ensure_branch_access, get_current_user, get_membership, require_permission, scoped_branch_ids
 from .models import (
-    AuditLog, Branch, BranchInventory, Business, Customer, CustomerPointsLedger,
+    AuditLog, Branch, BranchInventory, Business, Customer, CustomerCardAlias, CustomerPointsLedger,
     Product, Sale, SaleItem, SalePayment, User,
 )
 from .schemas import SaleCreate
@@ -26,7 +26,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
 POINT_DISCOUNT = Decimal("0.10")  # 100 points = ₹10
-RUPEES_PER_POINT = Decimal("100")  # 1 point for every ₹100 paid
+POINTS_EARN_RATE = Decimal("0.02")  # Earn 2% of the rounded paid bill as whole points
 
 
 def money(value: Decimal) -> Decimal:
@@ -68,6 +68,7 @@ def sale_payload(db: Session, sale: Sale, include_lines: bool = True) -> dict:
         "subtotal": str(sale.subtotal),
         "tax_total": str(sale.tax_total),
         "discount_amount": str(sale.discount_amount),
+        "round_off_amount": str(sale.round_off_amount),
         "loyalty_points_redeemed": sale.loyalty_points_redeemed,
         "loyalty_points_earned": sale.loyalty_points_earned,
         "grand_total": str(sale.grand_total),
@@ -139,10 +140,21 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
 
     customer = None
     if payload.membership_card_code:
+        normalized_card_code = payload.membership_card_code.strip().upper()
         customer = db.scalar(select(Customer).where(
             Customer.business_id == business_id,
-            Customer.card_code == payload.membership_card_code.strip().upper(),
+            Customer.card_code == normalized_card_code,
         ).with_for_update())
+        if customer is None:
+            alias = db.scalar(select(CustomerCardAlias).where(
+                CustomerCardAlias.business_id == business_id,
+                CustomerCardAlias.card_code == normalized_card_code,
+            ))
+            if alias is not None:
+                customer = db.scalar(select(Customer).where(
+                    Customer.business_id == business_id,
+                    Customer.id == alias.customer_id,
+                ).with_for_update())
         if customer is None or customer.status != "active":
             raise HTTPException(status_code=404, detail="Membership card was not found or is not active in this business.")
     elif payload.redeem_points:
@@ -201,7 +213,10 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
     discount_total = money(POINT_DISCOUNT * payload.redeem_points)
     if discount_total >= before_discount and payload.redeem_points:
         raise HTTPException(status_code=422, detail="Points cannot reduce this bill to zero. Redeem fewer points.")
-    grand_total = money(before_discount - discount_total)
+    unrounded_total = money(before_discount - discount_total)
+    # Always round a fractional rupee upward: ₹3.30 and ₹3.70 both become ₹4.00.
+    grand_total = unrounded_total.to_integral_value(rounding="ROUND_CEILING").quantize(CENT)
+    round_off_amount = money(grand_total - unrounded_total)
     if grand_total <= ZERO:
         raise HTTPException(status_code=422, detail="Sale total must be greater than zero.")
 
@@ -223,7 +238,7 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
         change_due = ZERO
         payment_records = [(payment, payment.amount) for payment in payload.payments]
 
-    points_earned = int(grand_total // RUPEES_PER_POINT) if customer else 0
+    points_earned = int((grand_total * POINTS_EARN_RATE).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) if customer else 0
     customer_name = customer.full_name if customer else payload.customer_name
     customer_mobile = customer.mobile if customer else payload.customer_mobile
     card_code = customer.card_code if customer else None
@@ -244,6 +259,7 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
         subtotal=subtotal_total,
         tax_total=tax_total,
         discount_amount=discount_total,
+        round_off_amount=round_off_amount,
         loyalty_points_redeemed=payload.redeem_points,
         loyalty_points_earned=points_earned,
         grand_total=grand_total,
@@ -293,7 +309,8 @@ def create_sale(business_id: uuid.UUID, payload: SaleCreate, db: Db, user: Curre
         action="sale.completed", entity_type="sale", entity_id=sale.id,
         metadata_json={
             "invoice_number": invoice_number, "grand_total": str(grand_total),
-            "discount_amount": str(discount_total), "loyalty_points_redeemed": payload.redeem_points,
+            "discount_amount": str(discount_total), "round_off_amount": str(round_off_amount),
+            "loyalty_points_redeemed": payload.redeem_points,
             "loyalty_points_earned": points_earned, "change_due": str(change_due),
         },
     ))
