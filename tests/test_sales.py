@@ -13,8 +13,10 @@ os.environ["CORS_ORIGINS"] = "http://localhost:8080"
 from fastapi.testclient import TestClient
 import pytest
 
-from app.db import Base, engine
+from app.db import Base, engine, SessionLocal
 from app.main import app
+from app.models import PlatformAdmin, User
+from app.security import hash_password
 
 TEST_CLIENT_NUMBER = 40
 
@@ -24,22 +26,57 @@ def client():
     global TEST_CLIENT_NUMBER
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        master_user = User(
+            email="master@example.com",
+            full_name="Platform Master",
+            password_hash=hash_password("Master-Admin-Strong-Password-123"),
+            status="active",
+        )
+        db.add(master_user)
+        db.flush()
+        db.add(PlatformAdmin(user_id=master_user.id, active=True))
+        db.commit()
     TEST_CLIENT_NUMBER += 1
     with TestClient(app, client=(f"127.0.0.{TEST_CLIENT_NUMBER}", 12345)) as test_client:
         yield test_client
     Base.metadata.drop_all(bind=engine)
 
 
+def master_token(client):
+    response = client.post("/api/v1/auth/login", json={
+        "email": "master@example.com",
+        "password": "Master-Admin-Strong-Password-123",
+    })
+    assert response.status_code == 200, response.text
+    return response.json()["access_token"]
+
+
 def register_owner(client, email="pos-owner@example.com"):
-    response = client.post("/api/v1/auth/register", json={
+    platform_token = master_token(client)
+    platform_headers = headers(platform_token)
+    created = client.post("/api/v1/master/businesses", headers=platform_headers, json={
         "business_name": "POS Test Store",
-        "owner_full_name": "POS Owner",
-        "email": email,
-        "password": "Secure-Store-Password-123",
         "first_branch_name": "Main Store",
     })
-    assert response.status_code == 201, response.text
-    return response.json()
+    assert created.status_code == 201, created.text
+    business = created.json()
+    invite = client.post(f"/api/v1/master/businesses/{business['id']}/invitations",
+        headers=platform_headers,
+        json={"email": email, "role": "owner", "branch_ids": []})
+    assert invite.status_code == 201, invite.text
+    accepted = client.post("/api/v1/auth/accept-invitation", json={
+        "token": invite.json()["one_time_invitation_token"],
+        "full_name": "POS Owner",
+        "password": "Secure-Store-Password-123",
+    })
+    assert accepted.status_code == 201, accepted.text
+    return {
+        **accepted.json(),
+        "business": business,
+        "first_branch": business["first_branch"],
+        "master_token": platform_token,
+    }
 
 
 def headers(token):
