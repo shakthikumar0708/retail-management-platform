@@ -52,7 +52,7 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Commerce workspace</small></div></div>
       <div class="tenant-card"><small>BUSINESS</small><select id="business-select" aria-label="Select business"></select><span id="role-label">Owner</span></div>
-      <nav><a class="active" href="#pos">▣ <span>Sales & POS</span></a><a href="#sales-history">▤ <span>Sales history</span></a><a class="reports-nav-item" href="#reports">▥ <span>Reports</span></a><a href="#catalogue">▦ <span>Products</span></a><a href="#inventory">⇧ <span>Inventory</span></a><a href="#branches">⌂ <span>Branches</span></a><a href="#team">♙ <span>Team access</span></a></nav>
+      <nav><a class="active" href="#pos">▣ <span>Sales & POS</span></a><a href="#sales-history">▤ <span>Sales history</span></a><a class="reports-nav-item" href="#reports">▥ <span>Reports</span></a><a href="#catalogue">▦ <span>Products</span></a><a href="#inventory">⇧ <span>Inventory</span></a><a href="#branches">⌂ <span>Branches</span></a><a href="#customers">♙ <span>Customers &amp; Cards</span></a><a href="#team">♙ <span>Team access</span></a></nav>
       <div class="sidebar-bottom"><div class="avatar" id="user-avatar">U</div><div class="user-info"><strong id="user-name">User</strong><small id="user-email"></small></div><button id="logout" class="logout" type="button">Sign out</button></div>
     </aside>
     <section class="main-panel">
@@ -63,24 +63,38 @@
         <div class="section-heading"><div><p class="eyebrow">POINT OF SALE</p><h2>New sale</h2><p class="muted">Create a paid sale at a branch. Stock is checked and reduced only after the sale is saved successfully.</p></div><label class="pos-branch-label">Selling branch<select id="pos-branch" required></select></label></div>
         <div class="pos-layout">
           <div class="panel pos-catalogue">
-            <div class="table-title"><h3>Choose products</h3><input id="pos-product-search" type="search" placeholder="Search product or SKU"></div>
+            <div class="table-title pos-search-title"><div><h3>Choose products</h3><p class="muted">Search by product name, SKU or barcode.</p></div><input id="pos-product-search" type="search" autocomplete="off" placeholder="Enter product name, SKU or scan barcode"></div>
             <div id="pos-product-list" class="pos-product-grid"><p class="empty">Sign in to load products.</p></div>
           </div>
           <div class="panel pos-cart">
             <div class="table-title"><h3>Current bill</h3><span id="pos-cart-count" class="muted">0 items</span></div>
-            <div class="table-wrap"><table><thead><tr><th>ITEM</th><th>PRICE</th><th>QTY</th><th>TOTAL</th><th></th></tr></thead><tbody id="pos-cart-rows"><tr><td colspan="5" class="empty">Add a product to begin.</td></tr></tbody></table></div>
-            <div class="pos-customer-fields">
-              <label>Customer name (optional)<input id="pos-customer-name" maxlength="120" placeholder="Customer name"></label>
-              <label>Mobile number (optional)<input id="pos-customer-mobile" type="tel" maxlength="20" placeholder="+91..."></label>
+            <div class="table-wrap pos-bill-table"><table><thead><tr><th>ITEM</th><th>SKU</th><th>UNIT PRICE</th><th>QTY</th><th>LINE TOTAL</th><th></th></tr></thead><tbody id="pos-cart-rows"><tr><td colspan="6" class="empty">Add a product to begin.</td></tr></tbody></table></div>
+            <div class="pos-member-box">
+              <div class="pos-member-lookup">
+                <label>Customer membership card number<input id="pos-membership-card" maxlength="24" autocomplete="off" placeholder="Scan or enter card number"></label>
+                <button id="pos-lookup-member" class="secondary" type="button">Find card</button>
+              </div>
+              <div id="pos-member-info" class="member-info hidden" aria-live="polite"></div>
+              <div class="pos-customer-fields">
+                <label>Customer name (optional)<input id="pos-customer-name" maxlength="120" autocomplete="off" placeholder="Customer name"></label>
+                <label>Mobile number (optional)<input id="pos-customer-mobile" type="tel" maxlength="20" autocomplete="off" placeholder="+91..."></label>
+              </div>
             </div>
-            <div class="pos-totals"><div><span>Subtotal</span><strong id="pos-subtotal">₹0.00</strong></div><div><span>GST / tax</span><strong id="pos-tax">₹0.00</strong></div><div class="grand"><span>Amount to pay</span><strong id="pos-grand-total">₹0.00</strong></div></div>
+            <div class="pos-totals">
+              <div><span>Subtotal</span><strong id="pos-subtotal">₹0.00</strong></div>
+              <div><span>GST / tax</span><strong id="pos-tax">₹0.00</strong></div>
+              <div id="pos-loyalty-discount-row" class="loyalty-discount-row hidden"><span>Membership discount</span><strong id="pos-loyalty-discount">−₹0.00</strong></div>
+              <div class="redeem-points-row"><label>Redeem points <input id="pos-redeem-points" type="number" min="0" step="1" value="0" disabled></label><small id="pos-points-hint">Find a membership card to use points. 100 points = ₹10 off.</small></div>
+              <div class="grand"><span>Amount to pay</span><strong id="pos-grand-total">₹0.00</strong></div>
+            </div>
             <div class="pos-payment">
               <label>Payment method<select id="pos-payment-method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></label>
-              <label>Payment amount (₹)<input id="pos-payment-amount" type="number" min="0.01" step="0.01" value="0.00"></label>
-              <label>Reference (optional)<input id="pos-payment-reference" maxlength="120" placeholder="UPI / card reference"></label>
+              <label>Amount received (₹)<input id="pos-payment-amount" type="number" min="0" step="0.01" value="0.00" autocomplete="off"></label>
+              <label>Reference (optional)<input id="pos-payment-reference" maxlength="120" autocomplete="off" placeholder="UPI / card reference"></label>
             </div>
+            <div class="pos-change-summary"><span id="pos-balance-label">Balance due</span><strong id="pos-balance-amount">₹0.00</strong></div>
             <button id="pos-checkout" class="primary full sales-writer" type="button" disabled>Complete sale</button>
-            <p class="muted">Payment method is recorded as received by the cashier. This version does not connect to a bank, UPI or card processor.</p>
+            <p class="muted">Cash change is calculated automatically. UPI and card entries must equal the amount to pay. Payment methods are recorded by the cashier; no payment gateway is connected.</p>
             <p id="pos-message" class="message" role="status"></p>
           </div>
         </div>
@@ -158,6 +172,26 @@
         <div class="section-heading"><div><p class="eyebrow">STOCK CONTROL</p><h2>Branch inventory</h2><p class="muted">Managers can update stock only at their assigned branches. Cashiers have read-only access.</p></div></div>
         <form id="inventory-form" class="panel inline-form manager-only hidden"><label>Branch<select name="branch_id" id="inventory-branch" required></select></label><label>Product<select name="product_id" id="inventory-product" required></select></label><label>Quantity<input name="quantity" type="number" min="0" step="0.001" required></label><label>Reorder level<input name="reorder_level" type="number" min="0" step="0.001" value="0" required></label><button class="primary" type="submit">Save stock</button></form>
         <div class="panel table-panel"><div class="table-title"><h3>Current stock</h3><button id="refresh-inventory" class="secondary" type="button">Refresh</button></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>BRANCH</th><th>SKU</th><th>ON HAND</th><th>REORDER AT</th></tr></thead><tbody id="inventory-rows"><tr><td colspan="5" class="empty">No inventory loaded.</td></tr></tbody></table></div></div>
+      </section>
+
+      <section id="customers" class="section">
+        <div class="section-heading"><div><p class="eyebrow">CUSTOMER LOYALTY</p><h2>Customers &amp; membership cards</h2><p class="muted">Create a member record and issue a random card number. The card number contains no personal information.</p></div></div>
+        <form id="customer-form" class="panel">
+          <div class="panel-title"><div><h3>Register a customer</h3><p class="muted">Name and mobile number are used for the customer record. RetailOS generates the membership card number.</p></div></div>
+          <div class="form-grid">
+            <label>Customer name<input name="full_name" required minlength="2" maxlength="120" placeholder="Customer full name"></label>
+            <label>Mobile number<input name="mobile" type="tel" required minlength="7" maxlength="20" placeholder="+91..."></label>
+          </div>
+          <button class="primary" type="submit">＋ Create membership card</button>
+          <div id="customer-created" class="member-created hidden"><strong>Membership card created</strong><div id="customer-card-created"></div><button id="copy-customer-card" class="secondary" type="button">Copy card number</button></div>
+          <p id="customer-form-message" class="message" role="status"></p>
+        </form>
+        <div class="panel table-panel">
+          <div class="table-title"><h3>Membership directory</h3><div class="customer-search"><input id="customer-search" type="search" placeholder="Search name, mobile or card number"><button id="customer-refresh" class="secondary" type="button">Refresh</button></div></div>
+          <div class="table-wrap"><table><thead><tr><th>CUSTOMER</th><th>MOBILE</th><th>MEMBERSHIP CARD</th><th>POINTS BALANCE</th><th>STATUS</th></tr></thead><tbody id="customer-rows"><tr><td colspan="5" class="empty">No customers loaded.</td></tr></tbody></table></div>
+          <p id="customers-message" class="message" role="status"></p>
+        </div>
+        <div class="panel permission-guide"><h3>Membership points</h3><div class="permission-grid"><div><strong>Earn points</strong><p>Earn 1 point for every ₹100 paid on a completed sale.</p></div><div><strong>Bill discount</strong><p>Redeem 100 points for ₹10 off a bill. Available points are checked by the server.</p></div><div><strong>Card number</strong><p>Unique random card code; customer name and mobile are stored separately.</p></div></div></div>
       </section>
 
       <section id="team" class="section">
