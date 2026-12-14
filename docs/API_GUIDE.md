@@ -190,3 +190,11 @@ Layout behavior: desktop uses a cart-and-summary two-column POS layout. At table
 - round_off_amount is stored on the sale and returned by the sale detail response and printed receipt.
 - Member points earned are 2% of the final rounded payable total, rounded to the nearest whole point. A sale without a member does not earn loyalty points.
 - The redemption value remains 100 points = ₹10 off. The server validates the balance and writes the earn/redeem ledger in the same transaction as checkout.
+
+## POS layout and manual number entry
+
+- On desktop, the POS terminal controls, open-bill tabs, product search and shopping cart stay in the left lane. The cart summary is aligned at the top of the right lane, beside the terminal header.
+- The checkout summary no longer has its own internal scrollbar. The normal page scrolls when the full summary is taller than the viewport. On smaller screens the summary stacks below the product/cart workspace.
+- Cart quantity is entered manually as whole units (1, 2, 3, ...). Decimal quantities are rejected by both the browser and the sale API.
+- Payment received and loyalty point redemption use manual digit-only entry. POS payment amounts must be whole rupees; paise values are rejected by both the browser and the sale API.
+- Number input spinner arrows are removed from the workspace controls.
