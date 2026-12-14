@@ -2,6 +2,7 @@ import os
 import sys
 from pathlib import Path
 from itertools import count
+from uuid import uuid4
 
 # The workflow runs pytest from backend while this test file lives one directory above.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
@@ -225,3 +226,114 @@ def test_existing_account_must_prove_password_to_accept_invitation(client):
         "password": "A-Strong-Unique-Password-123",
     })
     assert reused.status_code == 400
+
+
+
+def test_refresh_cookie_restores_session_after_browser_reload_and_rotates(client):
+    registered = create_owner(client, "refresh-session@example.com")
+    first_refresh_cookie = client.cookies.get("retailos_refresh")
+    assert first_refresh_cookie
+    assert registered["access_token"]
+
+    refreshed = client.post("/api/v1/auth/refresh")
+    assert refreshed.status_code == 200, refreshed.text
+    assert refreshed.json()["access_token"]
+    second_refresh_cookie = client.cookies.get("retailos_refresh")
+    assert second_refresh_cookie
+    assert second_refresh_cookie != first_refresh_cookie
+
+    restored_me = client.get("/api/v1/auth/me", headers=auth(refreshed.json()["access_token"]))
+    assert restored_me.status_code == 200
+    assert restored_me.json()["businesses"][0]["role"] == "owner"
+    assert len(restored_me.json()["businesses"][0]["branches"]) == 1
+
+    logged_out = client.post(
+        "/api/v1/auth/logout",
+        headers=auth(refreshed.json()["access_token"]),
+    )
+    assert logged_out.status_code == 200
+    after_logout = client.post("/api/v1/auth/refresh")
+    assert after_logout.status_code == 401
+
+
+def test_branch_login_is_locked_to_one_store_while_owner_login_sees_all(client):
+    owner = create_owner(client, "branch-login-owner@example.com")
+    business_id = owner["business"]["id"]
+    first_branch_id = owner["first_branch"]["id"]
+    owner_headers = auth(owner["access_token"])
+
+    second = client.post(
+        f"/api/v1/businesses/{business_id}/branches",
+        headers=owner_headers,
+        json={"name": "Anna Nagar", "code": "ANNANAGAR"},
+    )
+    assert second.status_code == 201, second.text
+    second_branch_id = second.json()["id"]
+
+    invite = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=owner_headers,
+        json={
+            "email": "single-branch-manager@example.com",
+            "role": "manager",
+            "branch_ids": [first_branch_id, second_branch_id],
+        },
+    )
+    assert invite.status_code == 201, invite.text
+    accepted = client.post("/api/v1/auth/accept-invitation", json={
+        "token": invite.json()["one_time_invitation_token"],
+        "full_name": "Single Branch Manager",
+        "password": "Another-Strong-Password-456",
+    })
+    assert accepted.status_code == 201, accepted.text
+
+    no_branch = client.post("/api/v1/auth/login", json={
+        "email": "single-branch-manager@example.com",
+        "password": "Another-Strong-Password-456",
+    })
+    assert no_branch.status_code == 422
+
+    wrong_branch = client.post("/api/v1/auth/login", json={
+        "email": "single-branch-manager@example.com",
+        "password": "Another-Strong-Password-456",
+        "branch_id": str(uuid4()),
+    })
+    assert wrong_branch.status_code == 401
+
+    branch_login = client.post("/api/v1/auth/login", json={
+        "email": "single-branch-manager@example.com",
+        "password": "Another-Strong-Password-456",
+        "branch_id": first_branch_id,
+    })
+    assert branch_login.status_code == 200, branch_login.text
+    manager_headers = auth(branch_login.json()["access_token"])
+
+    manager_me = client.get("/api/v1/auth/me", headers=manager_headers)
+    assert manager_me.status_code == 200
+    assert manager_me.json()["access_mode"] == "single_branch"
+    assert manager_me.json()["active_branch_id"] == first_branch_id
+    assert [branch["id"] for branch in manager_me.json()["businesses"][0]["branches"]] == [first_branch_id]
+
+    manager_branches = client.get(
+        f"/api/v1/businesses/{business_id}/branches",
+        headers=manager_headers,
+    )
+    assert manager_branches.status_code == 200
+    assert [item["id"] for item in manager_branches.json()["items"]] == [first_branch_id]
+
+    attempt_other_store = client.get(
+        f"/api/v1/businesses/{business_id}/sales?branch_id={second_branch_id}",
+        headers=manager_headers,
+    )
+    assert attempt_other_store.status_code == 403
+
+    owner_branch_login = client.post("/api/v1/auth/login", json={
+        "email": "branch-login-owner@example.com",
+        "password": "A-Strong-Unique-Password-123",
+        "branch_id": first_branch_id,
+    })
+    assert owner_branch_login.status_code == 200, owner_branch_login.text
+    owner_me = client.get("/api/v1/auth/me", headers=auth(owner_branch_login.json()["access_token"]))
+    assert owner_me.status_code == 200
+    assert owner_me.json()["access_mode"] == "owner_all_branches"
+    assert len(owner_me.json()["businesses"][0]["branches"]) == 2
