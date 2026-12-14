@@ -68,3 +68,7 @@ JWTs are held in JavaScript memory by the included preview, not localStorage. A 
 - get_membership, ensure_branch_access, and scoped_branch_ids enforce the signed branch context across business, inventory, sales and reporting endpoints. UI filtering is supplemental, not the security boundary.
 - Owner-wide tokens can access only businesses where that account has an active owner membership. Supplying an owner branch ID does not reduce owner access.
 - Branch staff cannot create additional businesses through the owner business-creation route.
+- Refresh-session expiry is absolute (30 days from login by default) and is not extended by silent token refresh. An inactivity timeout is not currently implemented.
+- The cookie-based refresh route checks a supplied Origin against configured allowed origins; other business-changing API routes require bearer Authorization rather than cookie authentication.
+- Refresh-token rotation takes a database row lock to serialize concurrent refreshes on PostgreSQL. Reuse detection for previously rotated refresh-token values is not yet implemented.
+- The API Docker image runs with a non-root numeric UID.
