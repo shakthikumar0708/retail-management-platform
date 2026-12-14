@@ -96,7 +96,7 @@ async function refreshSession() {
 async function api(path, options = {}) {
   let result = await requestApi(path, options, accessToken);
   const isAuthEndpoint = [
-    "/auth/login", "/auth/register", "/auth/accept-invitation", "/auth/refresh",
+    "/auth/login", "/auth/accept-invitation", "/auth/refresh",
   ].some(endpoint => path.startsWith(endpoint));
 
   if (result.response.status === 401 && !isAuthEndpoint) {
@@ -348,24 +348,15 @@ async function authenticate(path, payload) {
 }
 
 $("#show-login").addEventListener("click", () => {
-  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-login"));
+  ["show-login", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-login"));
   $("#login-form").classList.remove("hidden");
-  $("#register-form").classList.add("hidden");
-  $("#invite-accept-form").classList.add("hidden");
-  showMessage($("#auth-message"), "");
-});
-$("#show-register").addEventListener("click", () => {
-  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-register"));
-  $("#register-form").classList.remove("hidden");
-  $("#login-form").classList.add("hidden");
   $("#invite-accept-form").classList.add("hidden");
   showMessage($("#auth-message"), "");
 });
 
 $("#show-invite").addEventListener("click", () => {
-  ["show-login", "show-register", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-invite"));
+  ["show-login", "show-invite"].forEach(id => $("#"+id).classList.toggle("active", id === "show-invite"));
   $("#login-form").classList.add("hidden");
-  $("#register-form").classList.add("hidden");
   $("#invite-accept-form").classList.remove("hidden");
   showMessage($("#auth-message"), "");
 });
@@ -373,20 +364,9 @@ $("#show-invite").addEventListener("click", () => {
 $("#login-form").addEventListener("submit", async event => {
   event.preventDefault();
   const form = formObject(event.currentTarget);
-  if (!form.branch_id) delete form.branch_id;
   try {
-    showMessage($("#auth-message"), "Signing in…");
+    showMessage($("#auth-message"), "Checking your account and opening your workspace…");
     await authenticate("/auth/login", form);
-  } catch (error) { showMessage($("#auth-message"), error.message, "error"); }
-});
-
-$("#register-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const form = formObject(event.currentTarget);
-  if (!form.mobile) delete form.mobile;
-  try {
-    showMessage($("#auth-message"), "Creating your secure workspace…");
-    await authenticate("/auth/register", form);
   } catch (error) { showMessage($("#auth-message"), error.message, "error"); }
 });
 
