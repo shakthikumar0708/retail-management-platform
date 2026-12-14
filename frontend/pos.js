@@ -1,6 +1,9 @@
 let posInventory = [];
 let posCart = new Map();
 let posCheckoutKey = null;
+let posTransactions = [];
+let activePosTransactionId = null;
+let switchingPosTransaction = false;
 let posLastSale = null;
 let posMember = null;
 let posMemberSearchTimer = null;
@@ -15,6 +18,197 @@ const posMessage = (selector, message, kind = "info") => {
   const node = $(selector);
   if (node) showMessage(node, message, kind);
 };
+
+
+function newPosTransactionState() {
+  return {
+    id: "bill-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+    label: "New bill",
+    branchId: $("#pos-branch")?.value || "",
+    cart: [],
+    member: null,
+    checkoutKey: null,
+    customerName: "",
+    customerMobile: "",
+    redeemPoints: 0,
+    paymentMethod: "cash",
+    paymentAmount: "0.00",
+    paymentReference: "",
+    createdAt: Date.now(),
+  };
+}
+
+function activePosTransaction() {
+  return posTransactions.find(item => item.id === activePosTransactionId) || null;
+}
+
+function saveActivePosTransaction() {
+  if (switchingPosTransaction) return;
+  const tx = activePosTransaction();
+  if (!tx) return;
+  tx.cart = Array.from(posCart.entries());
+  tx.member = posMember ? { ...posMember } : null;
+  tx.checkoutKey = posCheckoutKey;
+  tx.branchId = $("#pos-branch").value || tx.branchId;
+  tx.customerName = $("#pos-customer-name").value || "";
+  tx.customerMobile = $("#pos-customer-mobile").value || "";
+  tx.redeemPoints = Number($("#pos-redeem-points").value || 0);
+  tx.paymentMethod = $("#pos-payment-method").value || "cash";
+  tx.paymentAmount = $("#pos-payment-amount").value || "0.00";
+  tx.paymentReference = $("#pos-payment-reference").value || "";
+  const memberLabel = tx.member?.full_name || tx.customerName.trim();
+  const tabIndex = posTransactions.findIndex(item => item.id === tx.id) + 1;
+  tx.label = memberLabel ? memberLabel : "Bill " + tabIndex;
+  renderPosTransactionTabs();
+}
+
+function posTransactionItemCount(tx) {
+  return (tx.cart || []).reduce((sum, [, quantity]) => sum + Number(quantity || 0), 0);
+}
+
+function renderPosTransactionTabs() {
+  const host = $("#pos-tabs-list");
+  if (!host) return;
+  host.replaceChildren();
+  posTransactions.forEach((tx, index) => {
+    const tab = document.createElement("div");
+    tab.className = "pos-transaction-tab" + (tx.id === activePosTransactionId ? " active" : "");
+    tab.setAttribute("role", "presentation");
+    const select = document.createElement("button");
+    select.type = "button";
+    select.className = "pos-tab-select";
+    select.setAttribute("role", "tab");
+    select.setAttribute("aria-selected", tx.id === activePosTransactionId ? "true" : "false");
+    const label = document.createElement("strong");
+    label.textContent = tx.label || "Bill " + (index + 1);
+    const count = document.createElement("small");
+    count.textContent = posTransactionItemCount(tx) + " items";
+    select.append(label, count);
+    select.addEventListener("click", () => switchPosTransaction(tx.id));
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "pos-tab-close";
+    close.setAttribute("aria-label", "Close " + (tx.label || "bill"));
+    close.textContent = "×";
+    close.addEventListener("click", event => {
+      event.stopPropagation();
+      closePosTransaction(tx.id);
+    });
+    tab.append(select, close);
+    host.append(tab);
+  });
+  const add = $("#pos-add-transaction");
+  if (add) add.disabled = posTransactions.length >= 10;
+  const note = $("#pos-open-bill-count");
+  if (note) note.textContent = posTransactions.length + " open bill" + (posTransactions.length === 1 ? "" : "s");
+}
+
+function resetPosFieldsForTransaction(tx) {
+  $("#pos-product-search").value = "";
+  $("#pos-membership-card").value = tx.member
+    ? tx.member.full_name + " · " + tx.member.mobile
+    : "";
+  $("#pos-customer-name").value = tx.member?.full_name || tx.customerName || "";
+  $("#pos-customer-mobile").value = tx.member?.mobile || tx.customerMobile || "";
+  $("#pos-redeem-points").value = String(tx.member ? tx.redeemPoints || 0 : 0);
+  $("#pos-redeem-points").disabled = !tx.member;
+  $("#pos-redeem-points").max = String(tx.member?.points_balance || 0);
+  $("#pos-payment-method").value = tx.paymentMethod || "cash";
+  $("#pos-payment-amount").value = tx.paymentAmount || "0.00";
+  $("#pos-payment-reference").value = tx.paymentReference || "";
+  $("#pos-member-suggestions").classList.add("hidden");
+  $("#pos-member-suggestions").replaceChildren();
+  const info = $("#pos-member-info");
+  if (tx.member) {
+    info.textContent = tx.member.full_name + " · " + tx.member.mobile + " · Card " + tx.member.card_code + " · " + tx.member.points_balance + " points available";
+    info.classList.remove("hidden");
+  } else {
+    info.textContent = "";
+    info.classList.add("hidden");
+  }
+  $("#pos-points-earning-preview").classList.toggle("hidden", !tx.member);
+}
+
+async function switchPosTransaction(transactionId) {
+  saveActivePosTransaction();
+  const tx = posTransactions.find(item => item.id === transactionId);
+  if (!tx) return;
+  switchingPosTransaction = true;
+  activePosTransactionId = tx.id;
+  posCart = new Map(tx.cart || []);
+  posCheckoutKey = tx.checkoutKey || null;
+  posMember = tx.member ? { ...tx.member } : null;
+  const branchSelect = $("#pos-branch");
+  if (tx.branchId && Array.from(branchSelect.options).some(option => option.value === tx.branchId)) {
+    branchSelect.value = tx.branchId;
+  }
+  resetPosFieldsForTransaction(tx);
+  switchingPosTransaction = false;
+  renderPosTransactionTabs();
+  await loadPosStock();
+  updatePosCart();
+}
+
+function createPosTransaction() {
+  saveActivePosTransaction();
+  if (posTransactions.length >= 10) {
+    posMessage("#pos-message", "You can keep up to 10 open bills at a time. Complete or close one first.", "error");
+    return;
+  }
+  const tx = newPosTransactionState();
+  posTransactions.push(tx);
+  switchPosTransaction(tx.id);
+  posMessage("#pos-message", "New bill opened. Your previous bill is saved in its tab.", "success");
+  $("#pos-product-search").focus();
+}
+
+function closePosTransaction(transactionId) {
+  const tx = posTransactions.find(item => item.id === transactionId);
+  if (!tx) return;
+  const hasContent = posTransactionItemCount(tx) > 0 || tx.member || tx.customerName || tx.customerMobile;
+  if (hasContent && !window.confirm("Discard " + tx.label + "? Its unsaved bill items will be removed.")) return;
+  const wasActive = tx.id === activePosTransactionId;
+  posTransactions = posTransactions.filter(item => item.id !== transactionId);
+  if (!posTransactions.length) {
+    const fresh = newPosTransactionState();
+    posTransactions.push(fresh);
+    activePosTransactionId = fresh.id;
+  } else if (wasActive) {
+    activePosTransactionId = posTransactions[0].id;
+  }
+  if (wasActive) switchPosTransaction(activePosTransactionId);
+  else renderPosTransactionTabs();
+}
+
+function removeCompletedPosTransaction() {
+  const completedId = activePosTransactionId;
+  posTransactions = posTransactions.filter(item => item.id !== completedId);
+  activePosTransactionId = posTransactions[0]?.id || null;
+  if (activePosTransactionId) {
+    switchPosTransaction(activePosTransactionId);
+  } else {
+    posCart = new Map();
+    posCheckoutKey = null;
+    posMember = null;
+    resetPosFieldsForTransaction(newPosTransactionState());
+    updatePosCart();
+    renderPosTransactionTabs();
+  }
+}
+
+function ensurePosTransaction() {
+  if (!activePosTransactionId || !activePosTransaction()) {
+    const tx = newPosTransactionState();
+    posTransactions.push(tx);
+    activePosTransactionId = tx.id;
+    posCart = new Map();
+    posCheckoutKey = null;
+    posMember = null;
+    resetPosFieldsForTransaction(tx);
+  }
+  renderPosTransactionTabs();
+}
+
 
 function populateBranchFilters() {
   const branchSelects = ["#pos-branch", "#sales-branch", "#report-branch"];
@@ -246,6 +440,7 @@ function updatePosCart() {
   }
   $("#pos-payment-amount").value = totals.total.toFixed(2);
   updatePaymentSummary();
+  saveActivePosTransaction();
 }
 
 function updatePaymentSummary() {
@@ -273,6 +468,7 @@ function updatePaymentSummary() {
   const paymentValid = received >= total && (method === "cash" || received === total);
   const roleValid = ["owner", "manager", "cashier"].includes(activeRole);
   $("#pos-checkout").disabled = !stockValid || !pointsValid || !paymentValid || total <= 0 || !roleValid;
+  saveActivePosTransaction();
 }
 
 function normalizePosMobile(value) {
@@ -389,11 +585,14 @@ function clearMembershipCard() {
 }
 
 window.resetPosForBusiness = function() {
-  posCart.clear();
+  posTransactions = [];
+  activePosTransactionId = null;
+  posCart = new Map();
   posCheckoutKey = null;
+  posMember = null;
   posInventory = [];
-  clearMembershipCard();
-  $("#pos-receipt").classList.add("hidden");
+  ensurePosTransaction();
+  resetPosFieldsForTransaction(activePosTransaction());
   $("#pos-payment-reference").value = "";
   $("#pos-payment-method").value = "cash";
   $("#pos-payment-amount").value = "0.00";
@@ -403,7 +602,13 @@ window.resetPosForBusiness = function() {
 };
 
 function startNewPosTransaction() {
-  if (posCart.size && !window.confirm("Start a new transaction and clear the current cart?")) return;
+  ensurePosTransaction();
+  const current = activePosTransaction();
+  const hasContent = current && (posCart.size > 0 || posMember || $("#pos-customer-name").value.trim() || $("#pos-customer-mobile").value.trim());
+  if (hasContent) {
+    createPosTransaction();
+    return;
+  }
   posCart.clear();
   posCheckoutKey = null;
   clearMembershipCard();
@@ -411,8 +616,6 @@ function startNewPosTransaction() {
   $("#pos-payment-method").value = "cash";
   $("#pos-payment-amount").value = "0.00";
   $("#pos-product-search").value = "";
-  $("#pos-receipt").classList.add("hidden");
-  posMessage("#pos-message", "New transaction is ready.", "success");
   renderPosProducts();
   updatePosCart();
   $("#pos-product-search").focus();
