@@ -131,8 +131,10 @@ Never commit real secrets, customer exports, database dumps, signing keys or pay
 - `GET /api/v1/businesses/{business_id}/customers` lists/searches customers by name, mobile or card number.
 - `GET /api/v1/businesses/{business_id}/customers/card/{card_code}` looks up a card within the selected business.
 - The card number is random and contains no name, mobile number or other customer PII. A card from one business cannot be looked up in another business.
+- A mobile number is unique within a business. Existing duplicate customer records are consolidated by mobile during migration; points and sales are moved to the earliest customer record and previous card numbers remain valid as card aliases.
+- Member search accepts customer name, mobile number and current or previous card number. The customer points page displays the earn/redeem ledger.
 - The POS can look up the card, show the member and available points, and attach the customer to the sale.
-- Current loyalty rule: earn 1 point per ₹100 paid. Redeem 100 points for ₹10 off the bill. Points are checked and updated by the API in the same transaction as the sale. The point ledger stores each earn/redeem event.
+- Current loyalty rule: earn 2% of the final rounded bill as whole points. Redeem 100 points for ₹10 off the bill. Points are checked and updated by the API in the same transaction as the sale. The point ledger stores each earn/redeem event.
 - Gift rewards are not included yet; the implemented redemption in this MVP is bill discount only.
 
 ## Cash received and change due
