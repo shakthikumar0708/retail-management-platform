@@ -51,7 +51,7 @@ const WORKSPACE_PAGES = {
 function activateWorkspacePage() {
   const pageId = window.location.hash.replace(/^#/, "");
   const requestedPage = WORKSPACE_PAGES[pageId] ? pageId : "pos";
-  const activePage = requestedPage === "reports" && !["owner", "manager"].includes(activeRole) ? "pos" : requestedPage;
+  const activePage = requestedPage === "reports" && !["owner", "manager"].includes(activeRole) ? "pos" : (requestedPage === "customers" && !["owner", "manager", "cashier"].includes(activeRole) ? "pos" : requestedPage);
   if (window.location.hash !== "#" + activePage) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + activePage);
   }
@@ -99,6 +99,7 @@ function setRoleVisibility() {
   document.querySelectorAll(".manager-only").forEach(el => el.classList.toggle("hidden", !["owner", "manager"].includes(activeRole)));
   document.querySelectorAll(".sales-writer").forEach(el => el.classList.toggle("hidden", !["owner", "manager", "cashier"].includes(activeRole)));
   document.querySelectorAll(".reports-authorized, .reports-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "manager"].includes(activeRole)));
+  document.querySelectorAll(".customers-authorized, .customers-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "manager", "cashier"].includes(activeRole)));
 }
 
 async function loadWorkspace() {
