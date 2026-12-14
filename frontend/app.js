@@ -133,7 +133,7 @@ const WORKSPACE_PAGES = {
 function activateWorkspacePage() {
   const pageId = window.location.hash.replace(/^#/, "");
   const requestedPage = WORKSPACE_PAGES[pageId] ? pageId : "pos";
-  const activePage = (["overview", "reports"].includes(requestedPage) && !["owner", "admin", "manager"].includes(activeRole)) ? "pos" : (requestedPage === "customers" && !["owner", "manager", "cashier"].includes(activeRole) ? "pos" : requestedPage);
+  const activePage = (["overview", "reports"].includes(requestedPage) && !["owner", "admin", "manager"].includes(activeRole)) ? "pos" : (requestedPage === "customers" && !["owner", "admin", "manager", "cashier"].includes(activeRole) ? "pos" : requestedPage);
   if (window.location.hash !== "#" + activePage) {
     window.history.replaceState(null, "", window.location.pathname + window.location.search + "#" + activePage);
   }
