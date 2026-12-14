@@ -467,3 +467,126 @@ def test_refresh_cookie_rejects_untrusted_origin(client):
     )
     assert rejected.status_code == 403
 
+
+
+
+def test_duplicate_customer_mobile_is_blocked_and_search_finds_existing_member(client):
+    owner = create_owner(client, "member-duplicate@example.test")
+    business_id = owner["business"]["id"]
+    headers = auth(owner["access_token"])
+    first = client.post(
+        f"/api/v1/businesses/{business_id}/customers",
+        headers=headers,
+        json={"full_name": "Alex Customer", "mobile": "7654321"},
+    )
+    assert first.status_code == 201, first.text
+    card_code = first.json()["card_code"]
+    duplicate = client.post(
+        f"/api/v1/businesses/{business_id}/customers",
+        headers=headers,
+        json={"full_name": "Alex Customer", "mobile": "+91 7654321"},
+    )
+    assert duplicate.status_code == 409
+    assert card_code in duplicate.json()["detail"]
+    found = client.get(
+        f"/api/v1/businesses/{business_id}/customers?search=7654321",
+        headers=headers,
+    )
+    assert found.status_code == 200
+    assert len(found.json()["items"]) == 1
+    assert found.json()["items"][0]["card_code"] == card_code
+
+
+def test_pos_rounds_up_and_awards_two_percent_points_with_member_statement(client):
+    owner = create_owner(client, "member-points@example.test")
+    business_id = owner["business"]["id"]
+    branch_id = owner["first_branch"]["id"]
+    headers = auth(owner["access_token"])
+    member_response = client.post(
+        f"/api/v1/businesses/{business_id}/customers",
+        headers=headers,
+        json={"full_name": "Loyal Member", "mobile": "7654322"},
+    )
+    assert member_response.status_code == 201, member_response.text
+    member = member_response.json()
+    product = client.post(
+        f"/api/v1/businesses/{business_id}/products",
+        headers=headers,
+        json={"sku": "POINTS-150", "name": "Points Test Product", "unit_price": "150.25", "tax_rate": "0"},
+    )
+    assert product.status_code == 201, product.text
+    product_id = product.json()["id"]
+    stock = client.put(
+        f"/api/v1/businesses/{business_id}/inventory",
+        headers=headers,
+        json={"branch_id": branch_id, "product_id": product_id, "quantity": "10", "reorder_level": "1"},
+    )
+    assert stock.status_code == 200, stock.text
+    sale = client.post(
+        f"/api/v1/businesses/{business_id}/sales",
+        headers=headers,
+        json={
+            "branch_id": branch_id,
+            "idempotency_key": str(uuid4()),
+            "items": [{"product_id": product_id, "quantity": "1"}],
+            "payments": [{"method": "cash", "amount": "151.00"}],
+            "membership_card_code": member["card_code"],
+            "redeem_points": 0,
+        },
+    )
+    assert sale.status_code == 201, sale.text
+    assert sale.json()["grand_total"] == "151.00"
+    assert sale.json()["round_off_amount"] == "0.75"
+    assert sale.json()["loyalty_points_earned"] == 3
+    assert sale.json()["customer_points_balance"] == 3
+    points = client.get(
+        f"/api/v1/businesses/{business_id}/customers/{member['id']}/points",
+        headers=headers,
+    )
+    assert points.status_code == 200, points.text
+    assert points.json()["customer"]["points_balance"] == 3
+    assert len(points.json()["items"]) == 1
+    assert points.json()["items"][0]["entry_type"] == "earn"
+    assert points.json()["items"][0]["points_delta"] == 3
+
+
+def test_whole_rupee_rounding_examples_three_thirty_and_three_seventy(client):
+    owner = create_owner(client, "whole-rupee-rounding@example.test")
+    business_id = owner["business"]["id"]
+    branch_id = owner["first_branch"]["id"]
+    headers = auth(owner["access_token"])
+    for index, price, expected_round_off in [
+        (1, "3.30", "0.70"),
+        (2, "3.70", "0.30"),
+    ]:
+        product = client.post(
+            f"/api/v1/businesses/{business_id}/products",
+            headers=headers,
+            json={
+                "sku": f"ROUND-{index}",
+                "name": f"Round Test {index}",
+                "unit_price": price,
+                "tax_rate": "0",
+            },
+        )
+        assert product.status_code == 201, product.text
+        product_id = product.json()["id"]
+        stock = client.put(
+            f"/api/v1/businesses/{business_id}/inventory",
+            headers=headers,
+            json={"branch_id": branch_id, "product_id": product_id, "quantity": "5", "reorder_level": "0"},
+        )
+        assert stock.status_code == 200, stock.text
+        sale = client.post(
+            f"/api/v1/businesses/{business_id}/sales",
+            headers=headers,
+            json={
+                "branch_id": branch_id,
+                "idempotency_key": str(uuid4()),
+                "items": [{"product_id": product_id, "quantity": "1"}],
+                "payments": [{"method": "cash", "amount": "4.00"}],
+            },
+        )
+        assert sale.status_code == 201, sale.text
+        assert sale.json()["grand_total"] == "4.00"
+        assert sale.json()["round_off_amount"] == expected_round_off
