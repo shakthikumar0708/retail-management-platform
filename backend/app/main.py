@@ -347,7 +347,7 @@ def me(db: Db, user: CurrentUser):
     scoped_business_id = getattr(user, "auth_scope_business_id", None)
     scoped_branch_id = getattr(user, "auth_scope_branch_id", None)
     if owner_access is True:
-        query = query.where(BusinessMembership.role == "owner")
+        query = query.where(BusinessMembership.role.in_({"owner", "admin"}))
     elif scoped_business_id is not None:
         query = query.where(Business.id == scoped_business_id)
 
