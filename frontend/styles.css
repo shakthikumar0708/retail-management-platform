@@ -931,3 +931,133 @@ footer { padding: 25px 0 10px; color: #9aa6b7; text-align: center; font-size: 10
   .terminal-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .terminal-action-cart { min-width: 0; }
 }
+
+
+/* POS layout refinement: pin the checkout summary beside the whole left workflow. */
+.pos-workspace-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(350px, 375px);
+  gap: 14px;
+  align-items: start;
+}
+.pos-left-workspace {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.pos-terminal-bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 0;
+  padding: 14px 15px;
+}
+.pos-terminal-bar .terminal-actions {
+  justify-content: flex-end;
+}
+.pos-terminal-bar .pos-branch-label {
+  grid-column: 1 / -1;
+  width: 100%;
+  display: flex !important;
+  align-items: center;
+  gap: 12px !important;
+}
+.pos-terminal-bar .pos-branch-label select {
+  width: min(100%, 320px);
+  max-width: 320px;
+  flex: 1;
+}
+.pos-transaction-tabs {
+  margin: 0;
+}
+.pos-scan-panel,
+.pos-cart {
+  margin: 0;
+}
+.pos-summary-card {
+  position: sticky;
+  top: 14px;
+  align-self: start;
+  max-height: none;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+.pos-summary-body {
+  min-height: 0;
+  max-height: none;
+  height: auto;
+  overflow: visible;
+  overscroll-behavior: auto;
+  scrollbar-width: auto;
+}
+.summary-checkout {
+  position: static;
+  top: auto;
+  bottom: auto;
+  margin: 9px 0 13px;
+}
+
+/* Quantity and payment values are typed manually; no number spinner arrows. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+.cart-quantity {
+  width: 76px;
+  min-height: 37px;
+  padding: 7px 8px;
+  border: 1px solid #dce5f1;
+  border-radius: 7px;
+  background: #fff;
+  color: #263750;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+#pos-payment-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smaller viewports use a full-width summary below the cart, without nested scrolling. */
+@media (max-width: 1080px) {
+  .pos-workspace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pos-summary-card {
+    position: static;
+    top: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .pos-summary-body {
+    max-height: none;
+    overflow: visible;
+  }
+}
+@media (max-width: 780px) {
+  .pos-terminal-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pos-terminal-bar .terminal-actions {
+    justify-content: flex-start;
+  }
+  .pos-terminal-bar .pos-branch-label {
+    grid-column: auto;
+    display: grid !important;
+    align-items: stretch;
+  }
+  .pos-terminal-bar .pos-branch-label select {
+    width: 100%;
+    max-width: none;
+  }
+  .pos-summary-card {
+    position: static;
+  }
+}
