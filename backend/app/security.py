@@ -18,7 +18,7 @@ def verify_password(password: str, password_hash: str) -> bool:
     except (ValueError, TypeError):
         return False
 
-def create_access_token(user_id: uuid.UUID, token_version: int) -> tuple[str, int]:
+def create_access_token(user_id: uuid.UUID, token_version: int, *, business_id: uuid.UUID | None = None, branch_id: uuid.UUID | None = None, owner_access: bool = False) -> tuple[str, int]:
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(minutes=settings.access_token_ttl_minutes)
     payload = {
