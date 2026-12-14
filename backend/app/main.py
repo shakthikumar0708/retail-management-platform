@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from sqlalchemy import select, or_
@@ -19,7 +19,7 @@ from .db import get_db
 from .dependencies import (
     ensure_branch_access, get_current_user, get_membership, require_permission, scoped_branch_ids,
 )
-from .models import AuditLog, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, Product, User, UserBranchAccess
+from .models import AuditLog, AuthSession, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, Product, User, UserBranchAccess
 from .schemas import (
     AcceptInvitationRequest, BranchCreate, BusinessCreate, InventoryUpsert, LoginRequest,
     MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest,
@@ -87,6 +87,74 @@ Db = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+REFRESH_COOKIE_NAME = "retailos_refresh"
+REFRESH_COOKIE_PATH = "/api/v1/auth"
+
+
+def set_refresh_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=token,
+        max_age=settings.refresh_session_ttl_days * 24 * 60 * 60,
+        httponly=True,
+        secure=settings.app_env == "production",
+        samesite="lax",
+        path=REFRESH_COOKIE_PATH,
+    )
+
+
+def clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        path=REFRESH_COOKIE_PATH,
+        secure=settings.app_env == "production",
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def issue_auth_session(
+    db: Session,
+    response: Response,
+    user: User,
+    *,
+    owner_access: bool,
+    business_id: uuid.UUID | None = None,
+    branch_id: uuid.UUID | None = None,
+) -> dict:
+    if owner_access and (business_id is not None or branch_id is not None):
+        raise ValueError("Owner-wide sessions cannot carry a branch restriction.")
+    if not owner_access and (business_id is None or branch_id is None):
+        raise ValueError("Branch sessions require a business and branch.")
+
+    refresh_token = secrets.token_urlsafe(48)
+    now = datetime.now(timezone.utc)
+    session = AuthSession(
+        user_id=user.id,
+        refresh_token_hash=hashlib.sha256(refresh_token.encode("utf-8")).hexdigest(),
+        business_id=business_id,
+        branch_id=branch_id,
+        owner_access=owner_access,
+        token_version=user.token_version,
+        expires_at=now + timedelta(days=settings.refresh_session_ttl_days),
+    )
+    db.add(session)
+    db.commit()
+    access_token, expires_at = create_access_token(
+        user.id, user.token_version,
+        business_id=business_id,
+        branch_id=branch_id,
+        owner_access=owner_access,
+    )
+    set_refresh_cookie(response, refresh_token)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "expires_at": expires_at,
+        "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
+    }
+
+
 def audit(db: Session, business_id: uuid.UUID, actor_id: uuid.UUID | None, action: str, entity_type: str, entity_id: uuid.UUID | None = None, branch_id: uuid.UUID | None = None, metadata: dict | None = None) -> None:
     db.add(AuditLog(
         business_id=business_id, actor_user_id=actor_id, branch_id=branch_id,
@@ -124,7 +192,7 @@ def health():
 
 @app.post("/api/v1/auth/register", status_code=201, tags=["authentication"])
 @limiter.limit("3/hour")
-def register(request: Request, payload: RegisterRequest, db: Db):
+def register(request: Request, payload: RegisterRequest, db: Db, response: Response):
     email = payload.email.lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
@@ -144,10 +212,9 @@ def register(request: Request, payload: RegisterRequest, db: Db):
     db.flush()
     audit(db, business.id, user.id, "business.registered", "business", business.id)
     commit_or_conflict(db)
-    token, expires_at = create_access_token(user.id, user.token_version)
+    session_payload = issue_auth_session(db, response, user, owner_access=True)
     return {
-        "access_token": token, "token_type": "bearer", "expires_at": expires_at,
-        "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
+        **session_payload,
         "business": {"id": str(business.id), "name": business.name, "operating_mode": business.operating_mode},
         "first_branch": {"id": str(branch.id), "name": branch.name, "code": branch.code},
     }
@@ -155,34 +222,146 @@ def register(request: Request, payload: RegisterRequest, db: Db):
 
 @app.post("/api/v1/auth/login", tags=["authentication"])
 @limiter.limit("5/minute")
-def login(request: Request, payload: LoginRequest, db: Db):
+def login(request: Request, payload: LoginRequest, db: Db, response: Response):
     user = db.scalar(select(User).where(User.email == payload.email.lower()))
     stored_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
     password_ok = verify_password(payload.password, stored_hash)
     if user is None or not password_ok or user.status != "active":
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
-    token, expires_at = create_access_token(user.id, user.token_version)
+
+    owner_access = False
+    scoped_business_id = None
+    scoped_branch_id = None
+
+    if payload.branch_id is not None:
+        branch = db.get(Branch, payload.branch_id)
+        membership = None
+        if branch is not None and branch.status == "active":
+            membership = db.scalar(select(BusinessMembership).where(
+                BusinessMembership.business_id == branch.business_id,
+                BusinessMembership.user_id == user.id,
+                BusinessMembership.status == "active",
+            ))
+        if membership is None:
+            raise HTTPException(status_code=401, detail="Email, password or branch ID is incorrect.")
+        if membership.role == "owner":
+            # Owner credentials always retain owner-wide access, even if a branch ID is entered.
+            owner_access = True
+        else:
+            branch_access = db.get(UserBranchAccess, (membership.business_id, membership.id, branch.id))
+            if branch_access is None:
+                raise HTTPException(status_code=401, detail="Email, password or branch ID is incorrect.")
+            scoped_business_id = branch.business_id
+            scoped_branch_id = branch.id
+    else:
+        has_owner_membership = db.scalar(select(BusinessMembership.id).where(
+            BusinessMembership.user_id == user.id,
+            BusinessMembership.role == "owner",
+            BusinessMembership.status == "active",
+        ))
+        if has_owner_membership:
+            owner_access = True
+        else:
+            raise HTTPException(
+                status_code=422,
+                detail="Branch ID is required for manager and cashier sign-in. Ask the business owner for your assigned branch ID.",
+            )
+
+    session_payload = issue_auth_session(
+        db, response, user,
+        owner_access=owner_access,
+        business_id=scoped_business_id,
+        branch_id=scoped_branch_id,
+    )
+    return session_payload
+
+
+@app.post("/api/v1/auth/refresh", tags=["authentication"])
+def refresh_session(
+    db: Db,
+    response: Response,
+    refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,
+):
+    unauthorized = HTTPException(status_code=401, detail="Your session has expired. Please sign in again.")
+    if not refresh_token:
+        clear_refresh_cookie(response)
+        raise unauthorized
+
+    token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
+    session = db.scalar(select(AuthSession).where(
+        AuthSession.refresh_token_hash == token_hash,
+        AuthSession.revoked_at.is_(None),
+    ))
+    if session is None:
+        clear_refresh_cookie(response)
+        raise unauthorized
+
+    expiry = session.expires_at
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    now = datetime.now(timezone.utc)
+    user = db.get(User, session.user_id)
+    if expiry <= now or user is None or user.status != "active" or user.token_version != session.token_version:
+        session.revoked_at = now
+        db.commit()
+        clear_refresh_cookie(response)
+        raise unauthorized
+
+    # Rotate the refresh secret on every use; only its SHA-256 hash is stored.
+    rotated_token = secrets.token_urlsafe(48)
+    session.refresh_token_hash = hashlib.sha256(rotated_token.encode("utf-8")).hexdigest()
+    session.expires_at = now + timedelta(days=settings.refresh_session_ttl_days)
+    session.last_used_at = now
+    db.commit()
+
+    access_token, expires_at = create_access_token(
+        user.id, user.token_version,
+        business_id=session.business_id,
+        branch_id=session.branch_id,
+        owner_access=session.owner_access,
+    )
+    set_refresh_cookie(response, rotated_token)
     return {
-        "access_token": token, "token_type": "bearer", "expires_at": expires_at,
+        "access_token": access_token,
+        "token_type": "bearer",
+        "expires_at": expires_at,
         "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
     }
 
 
 @app.post("/api/v1/auth/logout", tags=["authentication"])
-def logout(db: Db, user: CurrentUser):
+def logout(db: Db, user: CurrentUser, response: Response):
     user.token_version += 1
+    now = datetime.now(timezone.utc)
+    db.query(AuthSession).filter(
+        AuthSession.user_id == user.id,
+        AuthSession.revoked_at.is_(None),
+    ).update({AuthSession.revoked_at: now}, synchronize_session=False)
     db.commit()
-    return {"message": "Signed out. Existing access tokens have been revoked."}
+    clear_refresh_cookie(response)
+    return {"message": "Signed out. Active sessions and access tokens have been revoked."}
 
 
 @app.get("/api/v1/auth/me", tags=["authentication"])
 def me(db: Db, user: CurrentUser):
-    rows = db.execute(
-        select(BusinessMembership, Business).join(Business, Business.id == BusinessMembership.business_id)
-        .where(BusinessMembership.user_id == user.id, BusinessMembership.status == "active", Business.archived_at.is_(None))
-    ).all()
+    query = select(BusinessMembership, Business).join(Business, Business.id == BusinessMembership.business_id).where(
+        BusinessMembership.user_id == user.id,
+        BusinessMembership.status == "active",
+        Business.archived_at.is_(None),
+    )
+
+    owner_access = getattr(user, "auth_owner_access", None)
+    scoped_business_id = getattr(user, "auth_scope_business_id", None)
+    scoped_branch_id = getattr(user, "auth_scope_branch_id", None)
+    if owner_access is True:
+        query = query.where(BusinessMembership.role == "owner")
+    elif scoped_business_id is not None:
+        query = query.where(Business.id == scoped_business_id)
+
+    rows = db.execute(query).all()
     businesses = []
     for membership, business in rows:
+        membership._auth_user_context = (scoped_business_id, scoped_branch_id, owner_access is True)
         branches = db.scalars(select(Branch).where(
             Branch.business_id == business.id, Branch.status != "archived"
         ).order_by(Branch.name)).all()
@@ -194,7 +373,12 @@ def me(db: Db, user: CurrentUser):
             "operating_mode": business.operating_mode,
             "branches": [{"id": str(b.id), "name": b.name, "code": b.code, "status": b.status} for b in branches],
         })
-    return {"user": {"id": str(user.id), "email": user.email, "full_name": user.full_name}, "businesses": businesses}
+    return {
+        "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
+        "businesses": businesses,
+        "access_mode": "owner_all_branches" if owner_access is True else ("single_branch" if scoped_branch_id else "assigned_branches"),
+        "active_branch_id": str(scoped_branch_id) if scoped_branch_id else None,
+    }
 
 
 @app.post("/api/v1/businesses", status_code=201, tags=["businesses"])
@@ -299,7 +483,7 @@ def create_member_invitation(business_id: uuid.UUID, payload: MemberInviteCreate
 
 @app.post("/api/v1/auth/accept-invitation", status_code=201, tags=["authentication"])
 @limiter.limit("5/hour")
-def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db):
+def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db, response: Response):
     token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
     invitation = db.scalar(select(MemberInvitation).where(MemberInvitation.token_hash == token_hash))
     now = datetime.now(timezone.utc)
@@ -351,9 +535,15 @@ def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db
     invitation.accepted_at = now
     audit(db, invitation.business_id, invited_user.id, "member.invitation_accepted", "membership", membership.id)
     commit_or_conflict(db)
-    access_token, expires_at = create_access_token(invited_user.id, invited_user.token_version)
+    first_assigned_branch = valid_branches[0]
+    session_payload = issue_auth_session(
+        db, response, invited_user,
+        owner_access=False,
+        business_id=invitation.business_id,
+        branch_id=first_assigned_branch.id,
+    )
     return {
-        "access_token": access_token, "token_type": "bearer", "expires_at": expires_at,
+        **session_payload,
         "user": {"id": str(invited_user.id), "email": invited_user.email, "full_name": invited_user.full_name},
         "business": {"id": str(business.id), "name": business.name},
         "role": membership.role, "branch_ids": [str(branch.id) for branch in valid_branches],
