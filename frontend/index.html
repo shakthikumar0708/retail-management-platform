@@ -348,7 +348,7 @@
 
       <section id="branches" class="section">
         <div class="section-heading"><div><p class="eyebrow">STORE NETWORK</p><h2>Branches</h2><p class="muted">Single-store businesses automatically switch to multi-branch mode when another branch is created.</p></div></div>
-        <form id="branch-form" class="panel owner-only hidden inline-form"><label>Branch name<input name="name" required minlength="2" maxlength="120" placeholder="Anna Nagar Store"></label><label>Branch code<input name="code" required minlength="2" maxlength="20" placeholder="ANNANAGAR"></label><button class="primary" type="submit">＋ Add branch</button></form>
+        <div class="panel permission-guide"><p>Branch creation and branch assignments are managed centrally by the Master Admin. Contact your platform administrator to request a store change.</p></div>
         <div id="branch-list" class="branch-grid"></div>
       </section>
 
@@ -386,12 +386,12 @@
       </section>
 
       <section id="team" class="section">
-        <div class="section-heading"><div><p class="eyebrow">PEOPLE & PERMISSIONS</p><h2>Team access</h2><p class="muted">Invite managers or cashiers to only the branches they are allowed to use.</p></div></div>
+        <div class="section-heading"><div><p class="eyebrow">PEOPLE & PERMISSIONS</p><h2>Team access</h2><p class="muted">Employee accounts, roles, reporting lines and branch assignments are managed centrally by the Master Admin.</p></div></div>
         <div class="panel hidden"><div class="panel-title"><div><h3>Invite a team member</h3><p class="muted">Account creation is managed centrally by the Master Admin.</p></div><span class="access-pill">MASTER ADMIN</span></div>
           <form id="invite-form" class="inline-form"><label>Email address<input name="email" type="email" required maxlength="320" placeholder="employee@example.com"></label><label>Role<select name="role"><option value="manager">Manager</option><option value="cashier">Cashier</option></select></label><label>Branch access<select id="invite-branches" name="branch_ids" multiple required></select></label><button class="primary" type="submit">Create invitation</button></form>
           <div id="invite-result" class="invite-result hidden"><strong>One-time invitation token</strong><p>Share it privately with the invited person. It will not be displayed again.</p><code id="invite-token"></code><button id="copy-invite" class="secondary" type="button">Copy token</button></div>
         </div>
-        <div class="panel permission-guide"><h3>Default role permissions</h3><div class="permission-grid"><div><strong>Owner</strong><p>All business branches, products, team access and settings.</p></div><div><strong>Manager</strong><p>Assigned branches, inventory updates and reports. No owner or team administration.</p></div><div><strong>Cashier</strong><p>Assigned branch POS sales, sales history and product/inventory read access. No catalogue, stock or team changes.</p></div></div></div>
+        <div class="panel permission-guide"><h3>Access responsibilities</h3><div class="permission-grid"><div><strong>Business Admin</strong><p>Business-wide operational access to products, inventory, sales and reports. Cannot create branches, invite users or change reporting lines.</p></div><div><strong>Store Manager</strong><p>Operational access limited to the branch assigned by Master Admin.</p></div><div><strong>Cashier / Staff</strong><p>Store-level access based on the permissions assigned by Master Admin.</p></div></div></div>
       </section>
       <footer>RetailOS · Workspace · Every sale is validated by the API and recorded in the business audit log.</footer>
     </section>
