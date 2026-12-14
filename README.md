@@ -97,7 +97,7 @@ The API checks the current user's membership and permission on every business re
 
 A product belongs to a business and its catalogue identity (SKU, barcode, name, category, price and tax) is shared across that business. Stock quantity and reorder level belong to a branch. A manager can update inventory only at explicitly assigned branches.
 
-Historical sale snapshots are planned for the POS milestone; current product prices must not be used to rewrite historical invoices.
+Historical sale snapshots preserve the product name, SKU, unit price and tax rate used at checkout; current product prices do not rewrite old invoices.
 
 ## Invite a manager or cashier
 
@@ -123,3 +123,18 @@ Tests cover registration, product CRUD, tenant isolation, logout revocation, bra
 Security controls included here do not equal a completed security audit. Before production, add verified email and password recovery, MFA for owners, transactional invite delivery, durable account-level abuse monitoring, refresh-token/session device management, production TLS termination, managed secret storage, database backup/restore tests, dependency scanning, penetration testing, privacy/data-retention policies, and security review of any new endpoints.
 
 Never commit real secrets, customer exports, database dumps, signing keys or payment credentials. Public repository contents are readable by anyone.
+
+
+## Customers and membership cards
+
+- `POST /api/v1/businesses/{business_id}/customers` creates a customer with name and mobile number and issues a random `RMC-...` membership card code.
+- `GET /api/v1/businesses/{business_id}/customers` lists/searches customers by name, mobile or card number.
+- `GET /api/v1/businesses/{business_id}/customers/card/{card_code}` looks up a card within the selected business.
+- The card number is random and contains no name, mobile number or other customer PII. A card from one business cannot be looked up in another business.
+- The POS can look up the card, show the member and available points, and attach the customer to the sale.
+- Current loyalty rule: earn 1 point per ₹100 paid. Redeem 100 points for ₹10 off the bill. Points are checked and updated by the API in the same transaction as the sale. The point ledger stores each earn/redeem event.
+- Gift rewards are not included yet; the implemented redemption in this MVP is bill discount only.
+
+## Cash received and change due
+
+The POS amount-received field represents the amount handed over by the customer. For a single cash payment, the amount may exceed the bill and the API stores the amount applied to the invoice separately from the amount tendered; the difference is returned as `change_due`. For UPI/card, the cashier must enter the exact bill amount. Split tenders must add up exactly to the invoice total. Cash change is not included in sales revenue or payment-method totals.
