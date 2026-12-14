@@ -161,3 +161,10 @@ The POS amount-received field represents the amount handed over by the customer.
 - The owner/manager Overview page is populated from authenticated sales, inventory and report APIs. It includes sales/order/average order/low-stock KPIs, daily sales, branch performance, recent transactions and tender summaries.
 - On phones, the sidebar becomes a horizontally scrollable bottom navigation and POS checkout panels stack vertically. Tables remain horizontally scrollable where their columns need more width.
 - Overview values are live API results for the selected business and the user's allowed branches. The dashboard does not use the old sample figures.
+## POS parked bills and receipt viewing
+
+- The Sales & POS workspace supports up to 10 in-progress bills as separate tabs. Each tab retains its own cart, quantities, selected member, points redemption, branch, payment method, amount received and payment reference while the app remains open.
+- Starting a new transaction opens a new bill tab instead of clearing the previous unfinished cart. Cashiers can switch between tabs or deliberately close a tab; closing a non-empty bill asks for confirmation.
+- Completing a sale removes only the completed in-progress bill and opens a receipt-only Bill Details page. The product search/cart controls are hidden while viewing a receipt.
+- Sales History > View receipt opens the same receipt-only page. Use New sale to return to POS and continue another open bill, or Sales history to return to the transaction list.
+- In-progress bill tabs are held in browser memory for the current app session. Reloading or closing the browser discards uncompleted tabs; completed bills remain permanently in Sales History. Durable parked-ticket storage is a future enhancement.
