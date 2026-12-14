@@ -362,7 +362,9 @@ async function completePosSale() {
     $("#pos-payment-reference").value = "";
     $("#pos-payment-method").value = "cash";
     updatePosCart();
-    await Promise.all([loadPosStock(), loadInventory(), loadSalesHistory(), loadSalesReport()]);
+    const refreshTasks = [loadPosStock(), loadInventory(), loadSalesHistory()];
+    if (["owner", "manager"].includes(activeRole)) refreshTasks.push(loadSalesReport());
+    await Promise.all(refreshTasks);
     posMessage("#pos-message", "Sale completed. Invoice " + sale.invoice_number + " was saved.", "success");
   } catch (error) {
     posMessage("#pos-message", error.message, "error");
@@ -537,10 +539,20 @@ window.initPosWorkspace = async function() {
     if (!$(selector).value) $(selector).value = today;
   });
   await loadPosStock();
-  await Promise.all([loadSalesHistory(), loadSalesReport()]);
+  const tasks = [loadSalesHistory()];
+  if (["owner", "manager"].includes(activeRole)) tasks.push(loadSalesReport());
+  await Promise.all(tasks);
 };
 window.refreshSalesViews = async function() {
-  await Promise.all([loadSalesHistory(), loadSalesReport()]);
+  const tasks = [loadSalesHistory()];
+  if (["owner", "manager"].includes(activeRole)) tasks.push(loadSalesReport());
+  await Promise.all(tasks);
+};
+window.refreshPosData = async function() {
+  await loadPosStock();
+  const tasks = [loadSalesHistory()];
+  if (["owner", "manager"].includes(activeRole)) tasks.push(loadSalesReport());
+  await Promise.all(tasks);
 };
 
 $("#pos-branch").addEventListener("change", async () => {
