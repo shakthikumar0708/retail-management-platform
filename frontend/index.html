@@ -153,13 +153,13 @@
                   <label>Customer name<input id="pos-customer-name" maxlength="120" autocomplete="off" placeholder="Optional"></label>
                   <label>Mobile number<input id="pos-customer-mobile" type="tel" maxlength="20" autocomplete="off" placeholder="+91…"></label>
                 </div>
-                <label class="summary-redeem-label">Redeem points <input id="pos-redeem-points" type="number" min="0" step="1" value="0" disabled></label>
+                <label class="summary-redeem-label">Redeem points <input id="pos-redeem-points" type="text" inputmode="numeric" pattern="[0-9]*" value="0" autocomplete="off" disabled></label>
                 <small id="pos-points-hint" class="summary-hint">Find a card to use points. 100 points = ₹10 off.</small>
               </div>
 
               <div class="summary-payment">
                 <label>Payment method<select id="pos-payment-method"><option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option></select></label>
-                <label>Amount received (₹)<input id="pos-payment-amount" type="number" min="0" step="1" value="0" inputmode="numeric" autocomplete="off"></label>
+                <label>Amount received (₹)<input id="pos-payment-amount" type="text" inputmode="numeric" pattern="[0-9]*" value="0" autocomplete="off"></label>
                 <label>Reference (optional)<input id="pos-payment-reference" maxlength="120" autocomplete="off" placeholder="UPI / card reference"></label>
               </div>
               <div class="summary-change"><span id="pos-balance-label">Balance due</span><strong id="pos-balance-amount">₹0.00</strong></div>
