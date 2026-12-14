@@ -471,7 +471,7 @@ def test_refresh_cookie_rejects_untrusted_origin(client):
 
 
 def test_duplicate_customer_mobile_is_blocked_and_search_finds_existing_member(client):
-    owner = create_owner(client, "member-duplicate@example.test")
+    owner = create_owner(client, "member-duplicate@example.com")
     business_id = owner["business"]["id"]
     headers = auth(owner["access_token"])
     first = client.post(
@@ -498,7 +498,7 @@ def test_duplicate_customer_mobile_is_blocked_and_search_finds_existing_member(c
 
 
 def test_pos_rounds_up_and_awards_two_percent_points_with_member_statement(client):
-    owner = create_owner(client, "member-points@example.test")
+    owner = create_owner(client, "member-points@example.com")
     business_id = owner["business"]["id"]
     branch_id = owner["first_branch"]["id"]
     headers = auth(owner["access_token"])
@@ -551,7 +551,7 @@ def test_pos_rounds_up_and_awards_two_percent_points_with_member_statement(clien
 
 
 def test_whole_rupee_rounding_examples_three_thirty_and_three_seventy(client):
-    owner = create_owner(client, "whole-rupee-rounding@example.test")
+    owner = create_owner(client, "whole-rupee-rounding@example.com")
     business_id = owner["business"]["id"]
     branch_id = owner["first_branch"]["id"]
     headers = auth(owner["access_token"])
