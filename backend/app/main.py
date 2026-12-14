@@ -290,6 +290,13 @@ def refresh_session(
         raise unauthorized
 
     token_hash = hashlib.sha256(refresh_token.encode("utf-8")).hexdigest()
+    origin = None
+    # The refresh endpoint authenticates by cookie, so reject cross-origin use explicitly.
+    # Business-changing API requests use bearer tokens and are not cookie-authenticated.
+    origin = request.headers.get("origin")
+    if origin is not None and origin not in settings.cors_origins:
+        raise HTTPException(status_code=403, detail="Cross-origin session refresh is not allowed.")
+
     session = db.scalar(select(AuthSession).where(
         AuthSession.refresh_token_hash == token_hash,
         AuthSession.revoked_at.is_(None),
@@ -312,7 +319,7 @@ def refresh_session(
     # Rotate the refresh secret on every use; only its SHA-256 hash is stored.
     rotated_token = secrets.token_urlsafe(48)
     session.refresh_token_hash = hashlib.sha256(rotated_token.encode("utf-8")).hexdigest()
-    session.expires_at = now + timedelta(days=settings.refresh_session_ttl_days)
+    # expires_at is an absolute limit from login, not extended by silent background refreshes.
     session.last_used_at = now
     db.commit()
 
