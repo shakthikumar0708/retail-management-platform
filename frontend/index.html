@@ -112,6 +112,10 @@
           <label class="pos-branch-label">Selling branch<select id="pos-branch" required></select></label>
         </div>
 
+        <div id="pos-transaction-tabs" class="pos-transaction-tabs" role="tablist" aria-label="Open bills">
+          <div class="pos-tabs-list" id="pos-tabs-list"></div>
+          <button id="pos-add-transaction" type="button" class="pos-add-tab">＋ New bill</button>
+        </div>
         <div class="pos-workspace-grid">
           <div class="pos-left-workspace">
         <div class="pos-scan-panel panel">
@@ -163,11 +167,24 @@
           </aside>
         </div>
 
-        <section id="pos-receipt" class="panel pos-receipt hidden" aria-live="polite">
+      </section>
+
+      <section id="receipt-view" class="section receipt-page hidden" aria-live="polite">
+        <div class="receipt-page-toolbar">
+          <div><p class="eyebrow">TRANSACTIONS / COMPLETED BILL</p><h2>Bill details</h2><p class="muted">This view contains only the saved transaction receipt.</p></div>
+          <div class="receipt-page-actions">
+            <button id="receipt-back-to-sales" class="secondary" type="button">← Sales history</button>
+            <button id="receipt-new-sale" class="primary" type="button">＋ New sale</button>
+          </div>
+        </div>
+        <section id="pos-receipt" class="panel pos-receipt" aria-live="polite">
           <div class="receipt-head"><div><h2>RetailOS</h2><p>Sales receipt</p></div><span class="access-pill">PAID</span></div>
           <div id="pos-receipt-details"></div>
-          <button id="pos-print-receipt" class="secondary" type="button">▣ Print receipt</button>
+          <div class="receipt-page-footer">
+            <button id="pos-print-receipt" class="primary" type="button">▣ Print bill</button>
+          </div>
         </section>
+        <p id="receipt-pending-drafts" class="receipt-drafts-note"></p>
       </section>
 
       <section id="sales-history" class="section">
