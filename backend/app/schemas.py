@@ -63,6 +63,7 @@ class MasterInvitationCreate(StrictModel):
     email: EmailStr
     role: Literal["owner", "admin", "manager", "cashier", "staff"]
     branch_ids: list[UUID] = Field(default_factory=list, max_length=100)
+    reports_to_membership_id: UUID | None = None
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value): return str(value).strip().lower()
