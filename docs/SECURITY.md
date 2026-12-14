@@ -48,3 +48,13 @@ JWTs are held in JavaScript memory by the included preview, not localStorage. A 
 - Invoice item snapshots preserve product name, SKU, price and tax at the time of sale.
 - No payment gateway is connected. Cash/UPI/card values are recorded as cashier-entered tender methods; do not use them as proof of external settlement.
 - Receipts are printable but are not configured as validated GST tax invoices. Business GSTIN, seller address, HSN/SAC, place-of-supply and invoice compliance details must be configured and professionally reviewed before launch.
+
+## Customer and loyalty privacy controls
+
+- Membership card identifiers are generated from cryptographically random bytes and do not embed the customer's name or mobile number.
+- Card lookup always includes the authenticated business ID; the API does not permit a card to be resolved across business tenants.
+- Customer directory routes require an active membership and sales read/write permission.
+- Customer point balance and the append-only points ledger are updated in the same transaction as the sale.
+- The browser does not calculate or award points independently; the API checks balances and calculates earning/redemption on the server.
+- Membership card numbers are identifiers, not passwords or account authentication factors. Protect customer directory access with normal account permissions.
+- Cash overpayment is stored separately as change due; revenue and payment-method reporting use the amount applied to the invoice, not the excess cash handed over.
