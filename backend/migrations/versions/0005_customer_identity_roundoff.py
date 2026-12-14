@@ -1,6 +1,7 @@
 """Normalize customer mobile identity, preserve merged card aliases and add whole-rupee round-off."""
 from collections import defaultdict
 import re
+import uuid
 
 from alembic import op
 import sqlalchemy as sa
@@ -13,7 +14,7 @@ depends_on = None
 
 
 def normalize_mobile(value: str) -> str:
-    digits = re.sub(r"\\D", "", value or "")
+    digits = re.sub(r"\D", "", value or "")
     # Normalize common Indian local/international formats to the same 10-digit number.
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
@@ -88,9 +89,9 @@ def upgrade() -> None:
                 },
             )
             bind.execute(alias_table.insert().values(
-                business_id=canonical["business_id"],
+                business_id=uuid.UUID(str(canonical["business_id"])),
                 card_code=duplicate["card_code"],
-                customer_id=canonical_id,
+                customer_id=uuid.UUID(str(canonical_id)),
             ))
             bind.execute(
                 sa.text("DELETE FROM customers WHERE id = :id"),
