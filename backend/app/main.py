@@ -748,7 +748,8 @@ def create_branch(business_id: uuid.UUID, payload: BranchCreate, db: Db, user: C
 @app.post("/api/v1/businesses/{business_id}/members/invitations", status_code=201, tags=["members"])
 def business_create_member_invitation(business_id: uuid.UUID, payload: MemberInviteCreate, db: Db, user: CurrentUser):
     inviter = membership_or_404(db, user, business_id)
-    require_permission(inviter, "members:write")
+    if inviter.role in {"owner", "admin"}:
+        require_permission(inviter, "members:write")
     if inviter.role not in {"owner", "admin", "manager"}:
         raise HTTPException(status_code=403, detail="Only a Business Owner or assigned Branch Manager can invite team members.")
 
