@@ -1,12 +1,13 @@
 """Idempotently seed grocery demo products and branch stock.
 
-Run inside the API container:
-  python -m scripts.seed_grocery_demo --business-name CDM
+Run inside the API container after creating a fresh company and its first branch:
+  python -m scripts.seed_grocery_demo --business-id <BUSINESS_UUID> --branch-id <BRANCH_UUID>
 
-This only adds missing demo SKUs and inventory rows. It never deletes or overwrites existing records.
+This only adds missing demo SKUs and inventory rows to the selected fresh company. It never deletes or overwrites records.
 """
 import argparse
 from decimal import Decimal
+from uuid import UUID
 
 from sqlalchemy import select
 
@@ -31,24 +32,23 @@ DEMO_PRODUCTS = [
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--business-name", default="CDM")
-    parser.add_argument("--branch-name", default=None)
+    parser.add_argument("--business-id", required=True, type=UUID)
+    parser.add_argument("--branch-id", required=True, type=UUID)
     args = parser.parse_args()
 
     with SessionLocal() as db:
         business = db.scalar(select(Business).where(
-            Business.name.ilike(args.business_name), Business.archived_at.is_(None)
-        ).order_by(Business.created_at).limit(1))
+            Business.id == args.business_id, Business.archived_at.is_(None)
+        ))
         if business is None:
-            raise SystemExit(f"Active business '{args.business_name}' was not found.")
-        branch_query = select(Branch).where(
-            Branch.business_id == business.id, Branch.status == "active"
-        ).order_by(Branch.created_at)
-        if args.branch_name:
-            branch_query = branch_query.where(Branch.name.ilike(args.branch_name))
-        branch = db.scalar(branch_query.limit(1))
+            raise SystemExit("Active business ID was not found.")
+        branch = db.scalar(select(Branch).where(
+            Branch.id == args.branch_id,
+            Branch.business_id == business.id,
+            Branch.status == "active",
+        ))
         if branch is None:
-            raise SystemExit("No matching active branch was found for this business.")
+            raise SystemExit("Active branch ID was not found in the selected business.")
 
         created = 0
         stock_created = 0
