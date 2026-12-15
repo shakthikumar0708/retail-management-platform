@@ -1248,3 +1248,62 @@ input[type="number"]::-webkit-outer-spin-button {
 .stock-status{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap}
 .stock-status.healthy{background:#eaf8f1;color:#16835e}
 .stock-status.low{background:#fff2e8;color:#b45b20}
+
+
+/* RetailOS UI refresh — inspired by Shopify admin navigation, Lightspeed reporting
+   and Square's checkout-first POS workflow. Keeps existing DOM and JS behaviour. */
+:root{
+  --ink:#17263f;--ink-2:#263b59;--muted:#71819a;--line:#e7edf4;
+  --line-strong:#d8e1ec;--surface:#fff;--surface-soft:#f7f9fc;
+  --blue:#326fe0;--blue-strong:#245dc4;--blue-soft:#edf4ff;
+  --sidebar:#111d30;--sidebar-2:#1a2a43;--shadow:0 8px 26px rgba(26,45,76,.055);
+  --radius:18px;
+}
+body{background:#f5f7fb;color:var(--ink)}
+button,.primary,.secondary{border-radius:11px}
+.primary{background:linear-gradient(135deg,#397ce9,#2864d4);box-shadow:0 6px 15px rgba(47,105,215,.18)}
+.secondary{border-color:#dce5f0;background:#fff}
+.sidebar{width:260px;padding:25px 17px 18px;background:linear-gradient(180deg,#14243a 0%,#101b2d 100%)}
+.sidebar nav{gap:6px}
+.sidebar nav a{min-height:44px;border-radius:12px;font-size:12px}
+.sidebar nav a.active{background:linear-gradient(100deg,#294d7b,#203b60);border-color:#345987;box-shadow:inset 3px 0 #78adff}
+.main-panel{margin-left:260px;padding:0 34px 42px}
+.topbar{min-height:88px;margin:0 -34px 28px;padding:15px 34px;background:rgba(255,255,255,.9)}
+.topbar h1,.section-heading h2{letter-spacing:-.55px}
+.panel,.branch-card,.product-card,.pos-summary-card,.auth-card{
+  border-radius:18px;border-color:#e8edf4;box-shadow:0 8px 26px rgba(26,45,76,.045)
+}
+.panel{padding:21px}
+.panel h3{font-size:14px}
+.panel input,.panel select,.search-box input,.auth-form input,.master-form input,.master-form select{
+  min-height:43px;border-radius:10px;border-color:#dfe6ef
+}
+.section{margin-bottom:32px}
+.section-heading{margin-bottom:19px}
+.section-heading h2{font-size:24px}
+th{background:#f8fafd}
+th,td{padding:14px 13px}
+tbody tr:hover td{background:#f8fbff}
+.branch-card{padding:19px;border-radius:16px}
+.auth-card{padding:34px;border-radius:22px}
+.auth-form input{min-height:48px}
+.pos-product{border-radius:14px;padding:13px;background:#fff}
+.pos-product:hover{border-color:#b9d0f2;box-shadow:0 7px 20px rgba(36,80,140,.07)}
+.pos-cart{border-radius:18px}
+.pos-summary-card{border-radius:18px;box-shadow:0 12px 30px rgba(34,91,192,.12)}
+.pos-summary-header{background:linear-gradient(120deg,#2f74e4,#235dc4)}
+.pos-summary-body{background:linear-gradient(180deg,#3479e4 0%,#2867d1 52%,#2058b9 100%)}
+.report-comparison{border-radius:14px}
+.report-filter-grid input,.report-filter-grid select{border-radius:10px;min-height:42px}
+.catalogue-summary article{border-radius:16px;padding:18px}
+.product-card{border-radius:16px}
+.product-card-media{background:linear-gradient(145deg,#f8faff,#eef3fa)}
+@media(max-width:980px){
+ .sidebar{width:220px}.main-panel{margin-left:220px;padding-right:22px;padding-left:22px}
+ .topbar{margin-left:-22px;margin-right:-22px;padding-left:22px;padding-right:22px}
+}
+@media(max-width:760px){
+ .sidebar{position:relative;width:auto;height:auto;inset:auto;padding:15px}
+ .main-panel{margin-left:0;padding:0 14px 28px}
+ .topbar{position:relative;margin:0 -14px 20px;padding:14px;min-height:72px}
+}
