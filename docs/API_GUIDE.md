@@ -12,7 +12,9 @@ cd /app
 python -m scripts.create_master_admin --email admin@example.com --name "Platform Admin"
 ~~~
 
-The script prompts for the password twice (minimum 16 characters). Do not put the password in a command, environment variable, or Git commit. Sign in through the web login page; the Master Admin can then create businesses, branches and team invitations.
+The script prompts for the password twice (minimum 16 characters). Do not put the password in a command, environment variable, or Git commit. The default role is `super_admin`, which is the top-level Super Platform Master. To provision a delegated Platform Master explicitly, add `--role platform_admin`. Sign in through the web login page.
+
+The Super Platform Master can grant or revoke Platform Master access for an existing active user account from the Platform Masters page. Platform Masters can create businesses, branches and business invitations, but cannot grant platform-wide access. The first Super Platform Master must be provisioned through this operator-only script; it cannot be created from the public login or dashboard.
 
 `POST /api/v1/auth/register` intentionally returns HTTP 403. Business creation and first-branch provisioning are restricted to the Master Admin.
 
@@ -194,3 +196,12 @@ Layout behavior: desktop uses a cart-and-summary two-column POS layout. At table
 - Cart quantity is entered manually as whole units (1, 2, 3, ...). Decimal quantities are rejected by both the browser and the sale API.
 - Payment received and loyalty point redemption use manual digit-only entry. POS payment amounts must be whole rupees; paise values are rejected by both the browser and the sale API.
 - Number input spinner arrows are removed from the workspace controls.
+
+## Platform administration hierarchy
+
+- **Super Platform Master**: bootstrapped by an operator using `scripts.create_master_admin` (default role). Can grant/revoke Platform Master access for existing active user accounts.
+- **Platform Master**: can manage businesses, branches, business invitations and subscriptions. Cannot grant platform-wide administrator access.
+- **Business Owner / Business Admin**: business-wide access across active branches. The Platform Master creates the initial owner invitation.
+- **Branch Manager / Cashier / Staff**: branch-scoped accounts. The server derives their branch scope from active assignments and does not accept arbitrary branch selection from the client.
+
+Platform Master provisioning currently requires the target user to already have an active RetailOS account. The dashboard does not create a new platform-admin password or send an email invitation for that role.
