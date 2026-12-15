@@ -48,3 +48,37 @@
 .subscription-plan-card{display:grid;gap:6px;border:1px solid var(--master-border,#e3e9f1);border-radius:12px;padding:14px;background:#fbfcfe}
 .subscription-plan-card strong{font-size:14px}.subscription-plan-card b{font-size:18px;color:#244d82}.subscription-plan-card small{font-size:11px;color:#718096}
 @media(max-width:720px){.master-content-grid{grid-template-columns:minmax(0,1fr)}.master-main{min-width:0}.master-table-wrap{overflow-x:auto}.master-plan-form{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Master Admin visual refresh */
+.master-shell{grid-template-columns:260px minmax(0,1fr);background:#f5f7fb}
+.master-sidebar{padding:25px 17px 18px;background:linear-gradient(180deg,#14243a 0%,#101b2d 100%);gap:22px}
+.master-profile{border-radius:15px;background:#1a2b45;border-color:#304766;padding:14px}
+.master-sidebar nav{gap:7px}
+.master-sidebar nav a{min-height:44px;border-radius:12px;padding:12px 13px}
+.master-sidebar nav a.active,.master-sidebar nav a:hover{background:#294d7b;box-shadow:inset 3px 0 #78adff}
+.master-main{padding:32px clamp(18px,3vw,44px)}
+.master-topbar{margin-bottom:22px}
+.master-topbar h1{font-size:28px;letter-spacing:-.7px}
+.master-stat-grid{gap:15px;margin:22px 0}
+.master-stat-grid article,.master-panel{border-radius:18px;border-color:#e7edf4;box-shadow:0 8px 26px rgba(26,45,76,.045);padding:21px}
+.master-stat-grid article{position:relative;overflow:hidden}
+.master-stat-grid article:after{content:"";position:absolute;right:-24px;top:-28px;width:90px;height:90px;border-radius:50%;background:rgba(50,111,224,.055)}
+.master-stat-grid strong{font-size:29px;letter-spacing:-.8px}
+.master-panel-heading{margin-bottom:18px}
+.master-panel h2{font-size:16px}
+.master-content-grid{gap:18px}
+.master-form{gap:13px}
+.master-form input,.master-form select{min-height:43px;border-radius:10px}
+.master-table-wrap{border:1px solid #edf1f6;border-radius:12px}
+.master-table-wrap th{background:#f8fafd}
+.master-table-wrap th,.master-table-wrap td{padding:13px 11px}
+.master-chip{border-radius:999px;padding:8px 12px}
+.master-invite-result{border-radius:14px}
+.subscription-plan-card{border-radius:15px;padding:17px}
+@media(max-width:1050px){.master-content-grid{grid-template-columns:1fr}}
+@media(max-width:760px){
+ .master-shell{grid-template-columns:1fr}
+ .master-sidebar{position:relative;height:auto}
+ .master-main{padding:20px 14px}
+}
