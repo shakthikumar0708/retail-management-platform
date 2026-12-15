@@ -844,7 +844,6 @@ def business_list_members(business_id: uuid.UUID, db: Db, user: CurrentUser):
         User, User.id == BusinessMembership.user_id
     ).where(
         BusinessMembership.business_id == business_id,
-        BusinessMembership.status != "revoked",
     )
     if viewer.role == "manager":
         query = query.where(BusinessMembership.reports_to_membership_id == viewer.id)
