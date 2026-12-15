@@ -296,7 +296,8 @@
       await loadPlatformAdmins();
     } catch(error) { message(error.message,"error"); }
   });
-\n  $("#master-logout").addEventListener("click", () => window.retailSignOut && window.retailSignOut());
+
+  $("#master-logout").addEventListener("click", () => window.retailSignOut && window.retailSignOut());
   window.loadMasterAdmin = async function () {
     screen.classList.remove("hidden");
     showPage("overview");
