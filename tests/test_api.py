@@ -708,3 +708,49 @@ def test_master_admin_creates_business_owner_and_assigns_hierarchy(client):
         "email": "not-allowed@example.com", "role": "cashier", "branch_ids": [branch_id],
     })
     assert forbidden.status_code == 403
+
+
+def test_super_platform_master_can_grant_and_revoke_platform_master_access(client):
+    with SessionLocal() as db:
+        root = db.scalar(select(User).where(User.email == "master@example.com"))
+        root_admin = db.get(PlatformAdmin, root.id)
+        root_admin.role = "super_admin"
+        db.commit()
+
+    super_token = master_login(client)
+    super_headers = auth(super_token)
+    owner = create_owner(client, "delegated-platform@example.com")
+
+    listed = client.get("/api/v1/master/platform-admins", headers=super_headers)
+    assert listed.status_code == 200
+    assert all(item["role"] in {"super_admin", "platform_admin"} for item in listed.json()["items"])
+
+    granted = client.post("/api/v1/master/platform-admins", headers=super_headers, json={
+        "email": "delegated-platform@example.com",
+    })
+    assert granted.status_code == 201, granted.text
+    assert granted.json()["role"] == "platform_admin"
+
+    delegated_login = client.post("/api/v1/auth/login", json={
+        "email": "delegated-platform@example.com",
+        "password": "A-Strong-Unique-Password-123",
+    })
+    assert delegated_login.status_code == 200, delegated_login.text
+    delegated_headers = auth(delegated_login.json()["access_token"])
+    delegated_me = client.get("/api/v1/auth/me", headers=delegated_headers)
+    assert delegated_me.status_code == 200
+    assert delegated_me.json()["platform_admin_role"] == "platform_admin"
+
+    denied = client.post("/api/v1/master/platform-admins", headers=delegated_headers, json={
+        "email": "owner@example.com",
+    })
+    assert denied.status_code == 403
+
+    revoked = client.patch(
+        f"/api/v1/master/platform-admins/{owner['user']['id']}/status",
+        headers=super_headers,
+        json={"active": False},
+    )
+    assert revoked.status_code == 200, revoked.text
+    revoked_access = client.get("/api/v1/auth/me", headers=auth(delegated_login.json()["access_token"]))
+    assert revoked_access.status_code == 401
