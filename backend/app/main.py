@@ -884,6 +884,26 @@ def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db
     business = db.get(Business, invitation.business_id)
     if business is None or business.archived_at is not None:
         raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+    if invitation.reports_to_membership_id is not None:
+        parent = db.scalar(select(BusinessMembership).where(
+            BusinessMembership.id == invitation.reports_to_membership_id,
+            BusinessMembership.business_id == invitation.business_id,
+            BusinessMembership.status == "active",
+        ))
+        if parent is None:
+            raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+        if invitation.role == "manager" and parent.role not in {"owner", "admin"}:
+            raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+        if invitation.role in {"cashier", "staff"} and parent.role not in {"owner", "admin", "manager"}:
+            raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+        if parent.role == "manager":
+            assigned = db.scalar(select(UserBranchAccess.branch_id).where(
+                UserBranchAccess.business_id == invitation.business_id,
+                UserBranchAccess.membership_id == parent.id,
+                UserBranchAccess.branch_id.in_([uuid.UUID(value) for value in invitation.branch_ids]),
+            ))
+            if assigned is None:
+                raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
     invited_user = db.scalar(select(User).where(User.email == invitation.email))
     if invited_user is None:
         invited_user = User(
