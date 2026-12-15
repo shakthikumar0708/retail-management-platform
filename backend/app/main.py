@@ -745,9 +745,127 @@ def create_branch(business_id: uuid.UUID, payload: BranchCreate, db: Db, user: C
     return {"id": str(branch.id), "name": branch.name, "code": branch.code, "operating_mode": business.operating_mode}
 
 
-@app.post("/api/v1/businesses/{business_id}/members/invitations", status_code=403, tags=["members"])
-def business_invitation_disabled(business_id: uuid.UUID):
-    raise HTTPException(status_code=403, detail="Only the Master Admin can create login invitations.")
+@app.post("/api/v1/businesses/{business_id}/members/invitations", status_code=201, tags=["members"])
+def business_create_member_invitation(business_id: uuid.UUID, payload: MemberInviteCreate, db: Db, user: CurrentUser):
+    inviter = membership_or_404(db, user, business_id)
+    require_permission(inviter, "members:write")
+    if inviter.role not in {"owner", "admin", "manager"}:
+        raise HTTPException(status_code=403, detail="Only a Business Owner or assigned Branch Manager can invite team members.")
+
+    # Owners and business admins may add branch managers and store staff.
+    # A branch manager may add only cashiers/staff to their own assigned branch.
+    if inviter.role == "manager":
+        if payload.role not in {"cashier", "staff"}:
+            raise HTTPException(status_code=403, detail="Branch Managers can invite only Cashiers and Staff.")
+        allowed_branches = scoped_branch_ids(db, inviter) or []
+        if len(payload.branch_ids) != 1 or payload.branch_ids[0] not in allowed_branches:
+            raise HTTPException(status_code=403, detail="You can invite staff only to your assigned branch.")
+        reports_to_id = inviter.id
+    else:
+        if payload.role not in {"manager", "cashier", "staff"}:
+            raise HTTPException(status_code=422, detail="Select Manager, Cashier or Staff.")
+        if len(payload.branch_ids) != 1:
+            raise HTTPException(status_code=422, detail="Select exactly one branch for this team member.")
+        reports_to_id = payload.reports_to_membership_id or inviter.id
+        parent = db.scalar(select(BusinessMembership).where(
+            BusinessMembership.id == reports_to_id,
+            BusinessMembership.business_id == business_id,
+            BusinessMembership.status == "active",
+        ))
+        if parent is None or parent.role not in {"owner", "admin", "manager"}:
+            raise HTTPException(status_code=422, detail="Select an active Owner, Admin or Manager as reporting manager.")
+        if payload.role == "manager" and parent.role not in {"owner", "admin"}:
+            raise HTTPException(status_code=422, detail="A Branch Manager must report to the Business Owner or Admin.")
+        if payload.role in {"cashier", "staff"} and parent.role not in {"owner", "admin", "manager"}:
+            raise HTTPException(status_code=422, detail="Select a valid reporting manager.")
+
+    if len(set(payload.branch_ids)) != len(payload.branch_ids):
+        raise HTTPException(status_code=422, detail="Duplicate branch IDs are not allowed.")
+    branches = db.scalars(select(Branch).where(
+        Branch.business_id == business_id,
+        Branch.id.in_(payload.branch_ids),
+        Branch.status == "active",
+    )).all()
+    if len(branches) != 1:
+        raise HTTPException(status_code=422, detail="Select one active branch belonging to this business.")
+
+    email = str(payload.email).strip().lower()
+    existing_user = db.scalar(select(User).where(User.email == email))
+    if existing_user and db.scalar(select(BusinessMembership.id).where(
+        BusinessMembership.business_id == business_id,
+        BusinessMembership.user_id == existing_user.id,
+    )):
+        raise HTTPException(status_code=409, detail="This user already belongs to the business.")
+
+    now = datetime.now(timezone.utc)
+    pending = db.scalars(select(MemberInvitation).where(
+        MemberInvitation.business_id == business_id,
+        MemberInvitation.email == email,
+        MemberInvitation.accepted_at.is_(None),
+    )).all()
+    for item in pending:
+        item.expires_at = now
+
+    raw_token = secrets.token_urlsafe(40)
+    invitation = MemberInvitation(
+        business_id=business_id,
+        email=email,
+        role=payload.role,
+        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        branch_ids=[str(branches[0].id)],
+        reports_to_membership_id=reports_to_id,
+        invited_by=user.id,
+        expires_at=now + timedelta(hours=48),
+    )
+    db.add(invitation)
+    db.flush()
+    audit(db, business_id, user.id, "member.invited", "invitation", invitation.id, branches[0].id,
+          metadata={"role": payload.role, "email": email, "reports_to_membership_id": str(reports_to_id)})
+    commit_or_conflict(db)
+    return {
+        "invitation_id": str(invitation.id),
+        "email": email,
+        "role": payload.role,
+        "branch_ids": [str(branches[0].id)],
+        "reports_to_membership_id": str(reports_to_id),
+        "expires_at": invitation.expires_at.isoformat(),
+        "one_time_invitation_token": raw_token,
+        "delivery_note": "Copy and share this token privately. It is displayed only once.",
+    }
+
+
+@app.get("/api/v1/businesses/{business_id}/members", tags=["members"])
+def business_list_members(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    viewer = membership_or_404(db, user, business_id)
+    if viewer.role not in {"owner", "admin", "manager"}:
+        raise HTTPException(status_code=403, detail="Team directory access is not permitted.")
+    query = select(BusinessMembership, User).join(
+        User, User.id == BusinessMembership.user_id
+    ).where(
+        BusinessMembership.business_id == business_id,
+        BusinessMembership.status != "revoked",
+    )
+    if viewer.role == "manager":
+        query = query.where(BusinessMembership.reports_to_membership_id == viewer.id)
+    rows = db.execute(query.order_by(User.full_name)).all()
+    items = []
+    for member, account in rows:
+        branch_ids = list(db.scalars(select(UserBranchAccess.branch_id).where(
+            UserBranchAccess.business_id == business_id,
+            UserBranchAccess.membership_id == member.id,
+        )).all())
+        items.append({
+            "membership_id": str(member.id),
+            "user_id": str(account.id),
+            "name": account.full_name,
+            "email": account.email,
+            "role": member.role,
+            "status": member.status,
+            "account_status": account.status,
+            "reports_to_membership_id": str(member.reports_to_membership_id) if member.reports_to_membership_id else None,
+            "branch_ids": [str(branch_id) for branch_id in branch_ids],
+        })
+    return {"items": items}
 
 
 @app.post("/api/v1/auth/accept-invitation", status_code=201, tags=["authentication"])
