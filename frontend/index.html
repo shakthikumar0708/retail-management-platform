@@ -123,7 +123,7 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark">R</span><div><strong>RetailOS</strong><small>Commerce workspace</small></div></div>
       <div class="tenant-card"><small>BUSINESS</small><select id="business-select" aria-label="Select business"></select><span id="role-label">Owner</span></div>
-      <nav><a class="reports-nav-item" href="#overview">⌂ <span>Overview</span></a><a class="active" href="#pos">▣ <span>Sales & POS</span></a><a href="#sales-history">▤ <span>Sales history</span></a><a class="reports-nav-item" href="#reports">▥ <span>Reports</span></a><a href="#catalogue">▦ <span>Products</span></a><a href="#inventory">⇧ <span>Inventory</span></a><a href="#branches">⌂ <span>Branches</span></a><a class="customers-nav-item" href="#customers">♙ <span>Customers &amp; Cards</span></a><a href="#team">♙ <span>Team access</span></a></nav>
+      <nav><a class="reports-nav-item" href="#overview">⌂ <span>Overview</span></a><a class="active" href="#pos">▣ <span>Sales & POS</span></a><a href="#sales-history">▤ <span>Sales history</span></a><a class="reports-nav-item" href="#reports">▥ <span>Reports</span></a><a href="#catalogue">▦ <span>Products</span></a><a href="#inventory">⇧ <span>Inventory</span></a><a href="#branches">⌂ <span>Branches</span></a><a class="customers-nav-item" href="#customers">♙ <span>Customers &amp; Cards</span></a><a class="team-authorized team-nav-item" href="#team">♙ <span>Team access</span></a></nav>
       <div class="sidebar-bottom"><div class="avatar" id="user-avatar">U</div><div class="user-info"><strong id="user-name">User</strong><small id="user-email"></small></div><button id="logout" class="logout" type="button">Sign out</button></div>
     </aside>
     <section class="main-panel">
@@ -403,7 +403,7 @@
 
       <section id="team" class="section">
         <div class="section-heading"><div><p class="eyebrow">PEOPLE & PERMISSIONS</p><h2>Team access</h2><p class="muted">Business Owners manage branch managers and store staff. Branch Managers can invite cashiers and staff only to their assigned store.</p></div></div>
-        <div class="panel team-invite-panel">
+        <div class="panel team-invite-panel team-authorized">
           <div class="panel-title"><div><h3>Invite a team member</h3><p class="muted">Create a secure one-time invitation. The invitee sets their password when accepting it.</p></div><span class="access-pill">AUTHORIZED MANAGERS</span></div>
           <form id="invite-form" class="inline-form">
             <label>Email address<input name="email" type="email" required maxlength="320" placeholder="employee@example.com"></label>
