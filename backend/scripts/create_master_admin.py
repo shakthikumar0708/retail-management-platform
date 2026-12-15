@@ -20,6 +20,7 @@ def parse_args():
     parser.add_argument("--email", default=os.getenv("MASTER_ADMIN_EMAIL"))
     parser.add_argument("--name", default=os.getenv("MASTER_ADMIN_NAME"))
     parser.add_argument("--mobile", default=os.getenv("MASTER_ADMIN_MOBILE"))
+    parser.add_argument("--role", choices=("super_admin", "platform_admin"), default="super_admin")
     return parser.parse_args()
 
 
@@ -68,7 +69,7 @@ def main() -> int:
         )
         db.add(user)
         db.flush()
-        db.add(PlatformAdmin(user_id=user.id, active=True))
+        db.add(PlatformAdmin(user_id=user.id, role=args.role, active=True))
         db.commit()
         print(f"Master Admin provisioned successfully: {email}")
         print("Sign in through the RetailOS login page to open the Master Admin dashboard.")

@@ -187,6 +187,18 @@ function setRoleVisibility() {
   document.querySelectorAll(".sales-writer").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager", "cashier"].includes(activeRole)));
   document.querySelectorAll(".reports-authorized, .reports-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager"].includes(activeRole)));
   document.querySelectorAll(".customers-authorized, .customers-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager", "cashier"].includes(activeRole)));
+  document.querySelectorAll(".team-authorized, .team-nav-item").forEach(el => el.classList.toggle("hidden", !["owner", "admin", "manager"].includes(activeRole)));
+  const roleSelect = $("#invite-role");
+  if (roleSelect) {
+    roleSelect.replaceChildren();
+    const roles = activeRole === "manager" ? ["cashier", "staff"] : ["manager", "cashier", "staff"];
+    roles.forEach(role => {
+      const option = document.createElement("option");
+      option.value = role;
+      option.textContent = role === "manager" ? "Branch Manager" : role === "cashier" ? "Cashier" : "Staff";
+      roleSelect.append(option);
+    });
+  }
 }
 
 async function loadWorkspace() {
@@ -237,6 +249,7 @@ async function selectBusiness(businessId) {
   if (window.initPosWorkspace) await window.initPosWorkspace();
   if (window.initCustomerPage) await window.initCustomerPage();
   if (window.initDashboardPage) await window.initDashboardPage();
+  if (["owner", "admin", "manager"].includes(activeRole)) await loadTeam();
 }
 
 function renderBranches() {
@@ -281,7 +294,9 @@ function renderBranches() {
       select.append(option);
     }
   });
-  inviteSelect.size = Math.min(3, Math.max(2, branches.length));
+  inviteSelect.size = 1;
+  inviteSelect.multiple = false;
+  inviteSelect.required = true;
 }
 
 async function loadProducts() {
@@ -448,21 +463,52 @@ $("#inventory-form").addEventListener("submit", async event => {
   } catch (error) { showMessage($("#workspace-message"), error.message, "error"); }
 });
 
+async function loadTeam() {
+  if (!activeBusiness || !["owner", "admin", "manager"].includes(activeRole)) return;
+  try {
+    const result = await api("/businesses/" + activeBusiness.id + "/members");
+    const tbody = $("#team-member-rows");
+    tbody.replaceChildren();
+    const branchNames = new Map(branches.map(branch => [branch.id, branch.name]));
+    (result.items || []).forEach(member => {
+      const row = document.createElement("tr");
+      const person = document.createElement("td");
+      const name = document.createElement("strong"); name.textContent = member.name;
+      const email = document.createElement("small"); email.textContent = member.email;
+      person.append(name, email); row.append(person);
+      const role = document.createElement("td"); role.textContent = member.role.replaceAll("_", " ").replace(/\b\w/g, x => x.toUpperCase()); row.append(role);
+      const parent = (result.items || []).find(item => item.membership_id === member.reports_to_membership_id);
+      const reports = document.createElement("td"); reports.textContent = parent ? parent.name : "—"; row.append(reports);
+      const branch = document.createElement("td"); branch.textContent = (member.branch_ids || []).map(id => branchNames.get(id) || "Assigned branch").join(", ") || "All branches"; row.append(branch);
+      const status = document.createElement("td"); status.textContent = member.status === "active" ? member.account_status : member.status; row.append(status);
+      tbody.append(row);
+    });
+    if (!tbody.children.length) {
+      const row = document.createElement("tr"); const cell = document.createElement("td");
+      cell.colSpan = 5; cell.className = "empty"; cell.textContent = "No team members found."; row.append(cell); tbody.append(row);
+    }
+  } catch (error) {
+    showMessage($("#team-message"), error.message, "error");
+  }
+}
+
 $("#invite-form").addEventListener("submit", async event => {
   event.preventDefault();
-  const selected = Array.from($("#invite-branches").selectedOptions).map(o => o.value);
-  if (!selected.length) { showMessage($("#workspace-message"), "Select at least one branch for this team member.", "error"); return; }
   try {
     const form = formObject(event.currentTarget);
     const result = await api("/businesses/" + activeBusiness.id + "/members/invitations", {
-      method: "POST", body: JSON.stringify({ email: form.email, role: form.role, branch_ids: selected })
+      method: "POST",
+      body: JSON.stringify({ email: form.email, role: form.role, branch_ids: [form.branch_id] })
     });
     $("#invite-token").textContent = result.one_time_invitation_token;
     $("#invite-result").classList.remove("hidden");
-    showMessage($("#workspace-message"), "Invitation created. Copy the one-time token and share it privately.", "success");
-  } catch (error) { showMessage($("#workspace-message"), error.message, "error"); }
+    showMessage($("#team-message"), "Invitation created. Copy the one-time token and share it privately.", "success");
+    event.currentTarget.reset();
+    await loadTeam();
+  } catch (error) { showMessage($("#team-message"), error.message, "error"); }
 });
 
+$("#team-refresh").addEventListener("click", () => loadTeam());
 $("#copy-invite").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("#invite-token").textContent); showMessage($("#workspace-message"), "Invitation token copied.", "success"); }
   catch { showMessage($("#workspace-message"), "Clipboard access is unavailable. Select and copy the token manually.", "error"); }

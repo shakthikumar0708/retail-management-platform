@@ -27,7 +27,7 @@ jobs:
           DATABASE_URL: sqlite:///./migration-check.db
         run: alembic upgrade head
       - name: Check frontend JavaScript syntax
-        run: node --check frontend/app.js && node --check frontend/pos.js && node --check frontend/customers.js && node --check frontend/dashboard.js && node --check frontend/master-admin.js && node --check frontend/master-admin.js
+        run: node --check frontend/app.js && node --check frontend/pos.js && node --check frontend/customers.js && node --check frontend/dashboard.js && node --check frontend/master-admin.js
       - name: Build API container and verify it runs as non-root
         run: |
           docker build -t retailpos-api:ci ./backend

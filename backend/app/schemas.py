@@ -176,3 +176,14 @@ class BusinessSubscriptionAssign(StrictModel):
     plan_id: UUID
     starts_at: datetime | None = None
     auto_renew: bool = False
+
+
+class PlatformAdminCreate(StrictModel):
+    email: EmailStr
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value): return str(value).strip().lower()
+
+
+class PlatformAdminStatusUpdate(StrictModel):
+    active: bool

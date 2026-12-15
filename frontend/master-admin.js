@@ -34,7 +34,7 @@
   function showPage(name) {
     document.querySelectorAll(".master-page").forEach(page => page.classList.toggle("hidden", page.id !== "master-" + name));
     document.querySelectorAll("[data-master-page]").forEach(link => link.classList.toggle("active", link.dataset.masterPage === name));
-    $("#master-page-title").textContent = name === "overview" ? "Master Admin Overview" : name === "businesses" ? "Business Management" : name === "accounts" ? "Accounts & Hierarchy" : "Premium & Subscriptions";
+    $("#master-page-title").textContent = name === "overview" ? "Master Admin Overview" : name === "businesses" ? "Business Management" : name === "accounts" ? "Accounts & Hierarchy" : name === "platform-admins" ? "Platform Masters" : "Premium & Subscriptions";
   }
   async function loadOverview() {
     const [stats, result] = await Promise.all([api("/master/overview"), api("/master/businesses")]);
@@ -260,12 +260,54 @@
     try { await api("/master/businesses/"+values.business_id+"/subscription",{method:"PUT",body:JSON.stringify({plan_id:values.plan_id,auto_renew:event.currentTarget.elements.auto_renew.checked})});message("Subscription assigned. Renewal date has been set.","success");await loadSubscriptions(); }
     catch(error){message(error.message,"error");}
   });
+
+  async function loadPlatformAdmins() {
+    const result = await api("/master/platform-admins");
+    const tbody = $("#master-platform-admin-rows");
+    tbody.replaceChildren();
+    (result.items || []).forEach(item => {
+      const row = document.createElement("tr");
+      const person = document.createElement("td");
+      const strong = document.createElement("strong"); strong.textContent = item.name;
+      const small = document.createElement("small"); small.textContent = item.email;
+      person.append(strong, small); row.append(person);
+      cell(row, item.role === "super_admin" ? "Super Platform Master" : "Platform Master");
+      cell(row, item.active ? "Active" : "Disabled");
+      const action = document.createElement("td");
+      if (item.role !== "super_admin") action.append(actionButton(item.active ? "Revoke access" : "Restore access", async () => {
+        if (!confirm((item.active ? "Revoke" : "Restore") + " Platform Master access for " + item.email + "?")) return;
+        try {
+          await api("/master/platform-admins/" + item.user_id + "/status", {method:"PATCH",body:JSON.stringify({active:!item.active})});
+          message("Platform Master access updated.","success");
+          await loadPlatformAdmins();
+        } catch(error) { message(error.message,"error"); }
+      }));
+      row.append(action); tbody.append(row);
+    });
+    if (!tbody.children.length) { const row=document.createElement("tr");cell(row,"No Platform Masters yet.","empty");tbody.append(row); }
+  }
+  $("#master-platform-admin-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const values=Object.fromEntries(new FormData(event.currentTarget).entries());
+    try {
+      await api("/master/platform-admins",{method:"POST",body:JSON.stringify({email:values.email})});
+      event.currentTarget.reset();
+      message("Platform Master access granted to the existing account.","success");
+      await loadPlatformAdmins();
+    } catch(error) { message(error.message,"error"); }
+  });
+
   $("#master-logout").addEventListener("click", () => window.retailSignOut && window.retailSignOut());
   window.loadMasterAdmin = async function () {
     screen.classList.remove("hidden");
     showPage("overview");
     syncRoleFields();
-    try { await loadOverview(); await loadSubscriptions(); }
-    catch (error) { message(error.message, "error"); }
+    try {
+      const identity = await api("/auth/me");
+      const isSuper = identity.platform_admin_role === "super_admin";
+      $("#master-platform-admins-nav").classList.toggle("hidden", !isSuper);
+      await loadOverview(); await loadSubscriptions();
+      if (isSuper) await loadPlatformAdmins();
+    } catch (error) { message(error.message, "error"); }
   };
 })();

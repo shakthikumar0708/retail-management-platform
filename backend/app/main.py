@@ -22,7 +22,7 @@ from .dependencies import (
 from .models import AuditLog, AuthSession, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, PlatformAdmin, Product, User, UserBranchAccess, SubscriptionPlan, BusinessSubscription, SubscriptionPayment
 from .schemas import (
     AcceptInvitationRequest, BranchCreate, BusinessCreate, InventoryUpsert, LoginRequest,
-    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest, SubscriptionPlanCreate, BusinessSubscriptionAssign,
+    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, PlatformAdminCreate, PlatformAdminStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest, SubscriptionPlanCreate, BusinessSubscriptionAssign,
 )
 from .security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from .settings import settings
@@ -335,6 +335,7 @@ def me(db: Db, user: CurrentUser):
             "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
             "businesses": [],
             "access_mode": "platform_admin",
+            "platform_admin_role": platform_admin.role,
             "active_branch_id": None,
         }
     query = select(BusinessMembership, Business).join(Business, Business.id == BusinessMembership.business_id).where(
@@ -378,7 +379,13 @@ def me(db: Db, user: CurrentUser):
 def require_platform_admin(db: Session, user: User) -> None:
     admin = db.get(PlatformAdmin, user.id)
     if admin is None or not admin.active:
-        raise HTTPException(status_code=403, detail="Master Admin access is required.")
+        raise HTTPException(status_code=403, detail="Platform Master access is required.")
+
+
+def require_super_platform_admin(db: Session, user: User) -> None:
+    admin = db.get(PlatformAdmin, user.id)
+    if admin is None or not admin.active or admin.role != "super_admin":
+        raise HTTPException(status_code=403, detail="Super Platform Master access is required.")
 
 
 
@@ -738,9 +745,128 @@ def create_branch(business_id: uuid.UUID, payload: BranchCreate, db: Db, user: C
     return {"id": str(branch.id), "name": branch.name, "code": branch.code, "operating_mode": business.operating_mode}
 
 
-@app.post("/api/v1/businesses/{business_id}/members/invitations", status_code=403, tags=["members"])
-def business_invitation_disabled(business_id: uuid.UUID):
-    raise HTTPException(status_code=403, detail="Only the Master Admin can create login invitations.")
+@app.post("/api/v1/businesses/{business_id}/members/invitations", status_code=201, tags=["members"])
+def business_create_member_invitation(business_id: uuid.UUID, payload: MemberInviteCreate, db: Db, user: CurrentUser):
+    inviter = membership_or_404(db, user, business_id)
+    if inviter.role in {"owner", "admin"}:
+        require_permission(inviter, "members:write")
+    if inviter.role not in {"owner", "admin", "manager"}:
+        raise HTTPException(status_code=403, detail="Only a Business Owner or assigned Branch Manager can invite team members.")
+
+    # Owners and business admins may add branch managers and store staff.
+    # A branch manager may add only cashiers/staff to their own assigned branch.
+    if inviter.role == "manager":
+        if payload.role not in {"cashier", "staff"}:
+            raise HTTPException(status_code=403, detail="Branch Managers can invite only Cashiers and Staff.")
+        allowed_branches = scoped_branch_ids(db, inviter) or []
+        if len(payload.branch_ids) != 1 or payload.branch_ids[0] not in allowed_branches:
+            raise HTTPException(status_code=403, detail="You can invite staff only to your assigned branch.")
+        reports_to_id = inviter.id
+    else:
+        if payload.role not in {"manager", "cashier", "staff"}:
+            raise HTTPException(status_code=422, detail="Select Manager, Cashier or Staff.")
+        if len(payload.branch_ids) != 1:
+            raise HTTPException(status_code=422, detail="Select exactly one branch for this team member.")
+        reports_to_id = payload.reports_to_membership_id or inviter.id
+        parent = db.scalar(select(BusinessMembership).where(
+            BusinessMembership.id == reports_to_id,
+            BusinessMembership.business_id == business_id,
+            BusinessMembership.status == "active",
+        ))
+        if parent is None or parent.role not in {"owner", "admin", "manager"}:
+            raise HTTPException(status_code=422, detail="Select an active Owner, Admin or Manager as reporting manager.")
+        if payload.role == "manager" and parent.role not in {"owner", "admin"}:
+            raise HTTPException(status_code=422, detail="A Branch Manager must report to the Business Owner or Admin.")
+        if payload.role in {"cashier", "staff"} and parent.role not in {"owner", "admin", "manager"}:
+            raise HTTPException(status_code=422, detail="Select a valid reporting manager.")
+
+    if len(set(payload.branch_ids)) != len(payload.branch_ids):
+        raise HTTPException(status_code=422, detail="Duplicate branch IDs are not allowed.")
+    branches = db.scalars(select(Branch).where(
+        Branch.business_id == business_id,
+        Branch.id.in_(payload.branch_ids),
+        Branch.status == "active",
+    )).all()
+    if len(branches) != 1:
+        raise HTTPException(status_code=422, detail="Select one active branch belonging to this business.")
+
+    email = str(payload.email).strip().lower()
+    existing_user = db.scalar(select(User).where(User.email == email))
+    if existing_user and db.scalar(select(BusinessMembership.id).where(
+        BusinessMembership.business_id == business_id,
+        BusinessMembership.user_id == existing_user.id,
+    )):
+        raise HTTPException(status_code=409, detail="This user already belongs to the business.")
+
+    now = datetime.now(timezone.utc)
+    pending = db.scalars(select(MemberInvitation).where(
+        MemberInvitation.business_id == business_id,
+        MemberInvitation.email == email,
+        MemberInvitation.accepted_at.is_(None),
+    )).all()
+    for item in pending:
+        item.expires_at = now
+
+    raw_token = secrets.token_urlsafe(40)
+    invitation = MemberInvitation(
+        business_id=business_id,
+        email=email,
+        role=payload.role,
+        token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        branch_ids=[str(branches[0].id)],
+        reports_to_membership_id=reports_to_id,
+        invited_by=user.id,
+        expires_at=now + timedelta(hours=48),
+    )
+    db.add(invitation)
+    db.flush()
+    audit(db, business_id, user.id, "member.invited", "invitation", invitation.id, branches[0].id,
+          metadata={"role": payload.role, "email": email, "reports_to_membership_id": str(reports_to_id)})
+    commit_or_conflict(db)
+    return {
+        "invitation_id": str(invitation.id),
+        "email": email,
+        "role": payload.role,
+        "branch_ids": [str(branches[0].id)],
+        "reports_to_membership_id": str(reports_to_id),
+        "expires_at": invitation.expires_at.isoformat(),
+        "one_time_invitation_token": raw_token,
+        "delivery_note": "Copy and share this token privately. It is displayed only once.",
+    }
+
+
+@app.get("/api/v1/businesses/{business_id}/members", tags=["members"])
+def business_list_members(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    viewer = membership_or_404(db, user, business_id)
+    if viewer.role not in {"owner", "admin", "manager"}:
+        raise HTTPException(status_code=403, detail="Team directory access is not permitted.")
+    query = select(BusinessMembership, User).join(
+        User, User.id == BusinessMembership.user_id
+    ).where(
+        BusinessMembership.business_id == business_id,
+        BusinessMembership.status != "revoked",
+    )
+    if viewer.role == "manager":
+        query = query.where(BusinessMembership.reports_to_membership_id == viewer.id)
+    rows = db.execute(query.order_by(User.full_name)).all()
+    items = []
+    for member, account in rows:
+        branch_ids = list(db.scalars(select(UserBranchAccess.branch_id).where(
+            UserBranchAccess.business_id == business_id,
+            UserBranchAccess.membership_id == member.id,
+        )).all())
+        items.append({
+            "membership_id": str(member.id),
+            "user_id": str(account.id),
+            "name": account.full_name,
+            "email": account.email,
+            "role": member.role,
+            "status": member.status,
+            "account_status": account.status,
+            "reports_to_membership_id": str(member.reports_to_membership_id) if member.reports_to_membership_id else None,
+            "branch_ids": [str(branch_id) for branch_id in branch_ids],
+        })
+    return {"items": items}
 
 
 @app.post("/api/v1/auth/accept-invitation", status_code=201, tags=["authentication"])
@@ -759,6 +885,26 @@ def accept_invitation(request: Request, payload: AcceptInvitationRequest, db: Db
     business = db.get(Business, invitation.business_id)
     if business is None or business.archived_at is not None:
         raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+    if invitation.reports_to_membership_id is not None:
+        parent = db.scalar(select(BusinessMembership).where(
+            BusinessMembership.id == invitation.reports_to_membership_id,
+            BusinessMembership.business_id == invitation.business_id,
+            BusinessMembership.status == "active",
+        ))
+        if parent is None:
+            raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+        if invitation.role == "manager" and parent.role not in {"owner", "admin"}:
+            raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+        if invitation.role in {"cashier", "staff"} and parent.role not in {"owner", "admin", "manager"}:
+            raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
+        if parent.role == "manager":
+            assigned = db.scalar(select(UserBranchAccess.branch_id).where(
+                UserBranchAccess.business_id == invitation.business_id,
+                UserBranchAccess.membership_id == parent.id,
+                UserBranchAccess.branch_id.in_([uuid.UUID(value) for value in invitation.branch_ids]),
+            ))
+            if assigned is None:
+                raise HTTPException(status_code=400, detail="Invitation is invalid or expired.")
     invited_user = db.scalar(select(User).where(User.email == invitation.email))
     if invited_user is None:
         invited_user = User(
@@ -974,3 +1120,52 @@ from .sales import router as sales_router
 app.include_router(sales_router)
 from .customers import router as customers_router
 app.include_router(customers_router)
+
+
+@app.get("/api/v1/master/platform-admins", tags=["master-admin"])
+def master_list_platform_admins(db: Db, user: CurrentUser):
+    require_super_platform_admin(db, user)
+    rows = db.execute(
+        select(PlatformAdmin, User).join(User, User.id == PlatformAdmin.user_id)
+        .order_by(PlatformAdmin.created_at.desc())
+    ).all()
+    return {"items": [{
+        "user_id": str(admin.user_id), "name": account.full_name,
+        "email": account.email, "role": admin.role, "active": admin.active,
+        "created_at": admin.created_at.isoformat() if admin.created_at else None,
+    } for admin, account in rows]}
+
+
+@app.post("/api/v1/master/platform-admins", status_code=201, tags=["master-admin"])
+def master_create_platform_admin(payload: PlatformAdminCreate, db: Db, user: CurrentUser):
+    require_super_platform_admin(db, user)
+    account = db.scalar(select(User).where(User.email == payload.email.lower()))
+    if account is None or account.status != "active":
+        raise HTTPException(status_code=404, detail="An existing active user account with this email is required.")
+    if db.get(PlatformAdmin, account.id) is not None:
+        raise HTTPException(status_code=409, detail="This account is already a Platform Master.")
+    db.add(PlatformAdmin(user_id=account.id, role="platform_admin", active=True, created_by_user_id=user.id))
+    db.commit()
+    return {"user_id": str(account.id), "email": account.email, "role": "platform_admin", "active": True}
+
+
+@app.patch("/api/v1/master/platform-admins/{admin_user_id}/status", tags=["master-admin"])
+def master_update_platform_admin_status(admin_user_id: uuid.UUID, payload: PlatformAdminStatusUpdate, db: Db, user: CurrentUser):
+    require_super_platform_admin(db, user)
+    target = db.get(PlatformAdmin, admin_user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Platform Master not found.")
+    if target.role == "super_admin":
+        raise HTTPException(status_code=403, detail="Super Platform Master accounts cannot be changed here.")
+    if admin_user_id == user.id:
+        raise HTTPException(status_code=409, detail="You cannot disable your own account.")
+    target.active = payload.active
+    account = db.get(User, admin_user_id)
+    if account is not None:
+        account.token_version += 1
+        now = datetime.now(timezone.utc)
+        db.query(AuthSession).filter(AuthSession.user_id == admin_user_id, AuthSession.revoked_at.is_(None)).update(
+            {AuthSession.revoked_at: now}, synchronize_session=False
+        )
+    db.commit()
+    return {"user_id": str(admin_user_id), "active": target.active}
