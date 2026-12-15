@@ -494,7 +494,7 @@ async function loadTeam() {
           if (!["manager", "cashier", "staff"].includes(nextRole)) { showMessage($("#team-message"), "Choose manager, cashier or staff.", "error"); return; }
           const parents = (result.items || []).filter(x => ["owner", "admin", "manager"].includes(x.role) && x.status === "active");
           const parentList = parents.map((x, i) => (i + 1) + ". " + x.name + " (" + x.role + ")").join("\n");
-          const parentNumber = prompt("Choose reporting manager number:\\n" + parentList, String(Math.max(1, parents.findIndex(x => x.membership_id === member.reports_to_membership_id) + 1)));
+          const parentNumber = prompt("Choose reporting manager number:\n" + parentList, String(Math.max(1, parents.findIndex(x => x.membership_id === member.reports_to_membership_id) + 1)));
           const parent = parents[Number(parentNumber) - 1];
           if (!parent) { showMessage($("#team-message"), "Select a valid reporting manager.", "error"); return; }
           try {
