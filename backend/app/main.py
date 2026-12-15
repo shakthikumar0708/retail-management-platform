@@ -178,7 +178,7 @@ def product_json(product: Product) -> dict:
     return {
         "id": str(product.id), "business_id": str(product.business_id), "sku": product.sku,
         "barcode": product.barcode, "name": product.name, "category": product.category,
-        "description": product.description, "unit_price": str(product.unit_price),
+        "description": product.description, "image_url": product.image_url, "unit_price": str(product.unit_price),
         "tax_rate": str(product.tax_rate), "active": product.active,
         "created_at": product.created_at.isoformat() if product.created_at else None,
         "updated_at": product.updated_at.isoformat() if product.updated_at else None,
