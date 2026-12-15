@@ -34,7 +34,7 @@
   function showPage(name) {
     document.querySelectorAll(".master-page").forEach(page => page.classList.toggle("hidden", page.id !== "master-" + name));
     document.querySelectorAll("[data-master-page]").forEach(link => link.classList.toggle("active", link.dataset.masterPage === name));
-    $("#master-page-title").textContent = name === "overview" ? "Master Admin Overview" : name === "businesses" ? "Business Management" : "Accounts & Hierarchy";
+    $("#master-page-title").textContent = name === "overview" ? "Master Admin Overview" : name === "businesses" ? "Business Management" : name === "accounts" ? "Accounts & Hierarchy" : "Premium & Subscriptions";
   }
   async function loadOverview() {
     const [stats, result] = await Promise.all([api("/master/overview"), api("/master/businesses")]);
@@ -216,12 +216,56 @@
     try { await navigator.clipboard.writeText($("#master-invite-token").textContent); message("Invitation token copied.", "success"); }
     catch { message("Clipboard unavailable. Select and copy the token manually.", "error"); }
   });
+
+  async function loadSubscriptions() {
+    const [planResult, subResult] = await Promise.all([api("/master/subscription-plans"), api("/master/subscriptions")]);
+    const plans = planResult.items || [];
+    const planCards = $("#master-plan-cards");
+    planCards.replaceChildren();
+    plans.forEach(plan => {
+      const card = document.createElement("article"); card.className = "subscription-plan-card";
+      const name = document.createElement("strong"); name.textContent = plan.name;
+      const price = document.createElement("b"); price.textContent = "₹" + Number(plan.price_amount).toFixed(2) + " / " + plan.billing_interval;
+      const details = document.createElement("small"); details.textContent = "Trial " + plan.trial_days + " days · Grace " + plan.grace_days + " days · " + (plan.active ? "Active" : "Inactive");
+      card.append(name, price, details); planCards.append(card);
+    });
+    const planSelect = $("#subscription-plan"); planSelect.replaceChildren();
+    plans.filter(p => p.active).forEach(p => { const o=document.createElement("option");o.value=p.id;o.textContent=p.name+" — ₹"+p.price_amount+"/"+p.billing_interval;planSelect.append(o); });
+    const businessSelect = $("#subscription-business"); businessSelect.replaceChildren();
+    businesses.filter(b => b.status === "active").forEach(b => { const o=document.createElement("option");o.value=b.id;o.textContent=b.name;businessSelect.append(o); });
+    const tbody = $("#master-subscription-rows"); tbody.replaceChildren();
+    (subResult.items || []).forEach(item => {
+      const row=document.createElement("tr");
+      [item.business_name, item.plan ? item.plan.name : "—", item.status, new Date(item.current_period_end).toLocaleDateString(), item.days_remaining].forEach(v=>cell(row,v));
+      tbody.append(row);
+    });
+    if (!tbody.children.length) { const row=document.createElement("tr");cell(row,"No subscriptions assigned yet.","empty");tbody.append(row); }
+  }
+  $("#master-plan-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form=event.currentTarget; const values=Object.fromEntries(new FormData(form).entries());
+    const payload={
+      code: values.code, name: values.name, price_amount: values.price_amount,
+      billing_interval: values.billing_interval, trial_days: Number(values.trial_days),
+      grace_days: Number(values.grace_days),
+      limits: {branches:Number(values.max_branches),users:Number(values.max_users)},
+      features: {advanced_reports:form.elements.advanced_reports.checked,stock_transfers:form.elements.stock_transfers.checked}
+    };
+    try { await api("/master/subscription-plans",{method:"POST",body:JSON.stringify(payload)});form.reset();message("Premium plan created.","success");await loadSubscriptions(); }
+    catch(error){message(error.message,"error");}
+  });
+  $("#master-subscription-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const values=Object.fromEntries(new FormData(event.currentTarget).entries());
+    try { await api("/master/businesses/"+values.business_id+"/subscription",{method:"PUT",body:JSON.stringify({plan_id:values.plan_id,auto_renew:event.currentTarget.elements.auto_renew.checked})});message("Subscription assigned. Renewal date has been set.","success");await loadSubscriptions(); }
+    catch(error){message(error.message,"error");}
+  });
   $("#master-logout").addEventListener("click", () => window.retailSignOut && window.retailSignOut());
   window.loadMasterAdmin = async function () {
     screen.classList.remove("hidden");
     showPage("overview");
     syncRoleFields();
-    try { await loadOverview(); }
+    try { await loadOverview(); await loadSubscriptions(); }
     catch (error) { message(error.message, "error"); }
   };
 })();

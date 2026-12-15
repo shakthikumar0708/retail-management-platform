@@ -102,6 +102,7 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     category: Mapped[str | None] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(String(2000))
+    image_url: Mapped[str | None] = mapped_column(String(500))
     unit_price: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
     tax_rate: Mapped[object] = mapped_column(Numeric(6, 3), nullable=False, default=0)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
@@ -323,3 +324,63 @@ class AuthSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SubscriptionPlan(Base):
+    __tablename__ = "subscription_plans"
+    __table_args__ = (
+        UniqueConstraint("code", name="uq_subscription_plan_code"),
+        CheckConstraint("billing_interval IN ('monthly','quarterly','yearly')", name="ck_plan_interval"),
+        CheckConstraint("price_amount >= 0", name="ck_plan_price_nonnegative"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    code: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str | None] = mapped_column(String(1000))
+    price_amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    billing_interval: Mapped[str] = mapped_column(String(16), nullable=False, default="monthly")
+    trial_days: Mapped[int] = mapped_column(nullable=False, default=0)
+    grace_days: Mapped[int] = mapped_column(nullable=False, default=7)
+    limits_json: Mapped[dict] = mapped_column("limits", JSON, nullable=False, default=dict)
+    features_json: Mapped[dict] = mapped_column("features", JSON, nullable=False, default=dict)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class BusinessSubscription(Base):
+    __tablename__ = "business_subscriptions"
+    __table_args__ = (
+        CheckConstraint("status IN ('trialing','active','past_due','expired','cancelled')", name="ck_subscription_status"),
+        Index("ix_subscriptions_business_status", "business_id", "status"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False)
+    plan_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("subscription_plans.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    current_period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    current_period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    grace_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    auto_renew: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+
+
+class SubscriptionPayment(Base):
+    __tablename__ = "subscription_payments"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','paid','failed','refunded')", name="ck_subscription_payment_status"),
+        CheckConstraint("amount >= 0", name="ck_subscription_payment_amount"),
+        Index("ix_subscription_payments_business_created", "business_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("businesses.id", ondelete="CASCADE"), nullable=False)
+    subscription_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("business_subscriptions.id", ondelete="CASCADE"), nullable=False)
+    amount: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    provider: Mapped[str | None] = mapped_column(String(40))
+    provider_reference: Mapped[str | None] = mapped_column(String(160))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

@@ -19,10 +19,10 @@ from .db import get_db
 from .dependencies import (
     ensure_branch_access, get_current_user, get_membership, require_permission, scoped_branch_ids,
 )
-from .models import AuditLog, AuthSession, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, PlatformAdmin, Product, User, UserBranchAccess
+from .models import AuditLog, AuthSession, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, PlatformAdmin, Product, User, UserBranchAccess, SubscriptionPlan, BusinessSubscription, SubscriptionPayment
 from .schemas import (
     AcceptInvitationRequest, BranchCreate, BusinessCreate, InventoryUpsert, LoginRequest,
-    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest,
+    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest, SubscriptionPlanCreate, BusinessSubscriptionAssign,
 )
 from .security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from .settings import settings
@@ -178,7 +178,7 @@ def product_json(product: Product) -> dict:
     return {
         "id": str(product.id), "business_id": str(product.business_id), "sku": product.sku,
         "barcode": product.barcode, "name": product.name, "category": product.category,
-        "description": product.description, "unit_price": str(product.unit_price),
+        "description": product.description, "image_url": product.image_url, "unit_price": str(product.unit_price),
         "tax_rate": str(product.tax_rate), "active": product.active,
         "created_at": product.created_at.isoformat() if product.created_at else None,
         "updated_at": product.updated_at.isoformat() if product.updated_at else None,
@@ -380,6 +380,134 @@ def require_platform_admin(db: Session, user: User) -> None:
     if admin is None or not admin.active:
         raise HTTPException(status_code=403, detail="Master Admin access is required.")
 
+
+
+
+def subscription_plan_json(plan: SubscriptionPlan) -> dict:
+    return {
+        "id": str(plan.id), "code": plan.code, "name": plan.name,
+        "description": plan.description, "price_amount": str(plan.price_amount),
+        "currency": plan.currency, "billing_interval": plan.billing_interval,
+        "trial_days": plan.trial_days, "grace_days": plan.grace_days,
+        "limits": plan.limits_json or {}, "features": plan.features_json or {},
+        "active": plan.active,
+    }
+
+
+def subscription_json(db: Session, subscription: BusinessSubscription) -> dict:
+    plan = db.get(SubscriptionPlan, subscription.plan_id)
+    now = datetime.now(timezone.utc)
+    end = subscription.current_period_end
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=timezone.utc)
+    days_left = max(0, (end - now).days)
+    effective_status = subscription.status
+    if effective_status in {"active", "trialing", "past_due"} and end <= now:
+        grace = subscription.grace_ends_at
+        if grace is not None and grace.tzinfo is None:
+            grace = grace.replace(tzinfo=timezone.utc)
+        effective_status = "past_due" if grace and grace > now else "expired"
+    return {
+        "id": str(subscription.id), "business_id": str(subscription.business_id),
+        "plan": subscription_plan_json(plan) if plan else None,
+        "status": effective_status, "starts_at": subscription.starts_at.isoformat(),
+        "current_period_start": subscription.current_period_start.isoformat(),
+        "current_period_end": subscription.current_period_end.isoformat(),
+        "grace_ends_at": subscription.grace_ends_at.isoformat() if subscription.grace_ends_at else None,
+        "days_remaining": days_left, "auto_renew": subscription.auto_renew,
+    }
+
+
+@app.get("/api/v1/master/subscription-plans", tags=["subscriptions"])
+def master_list_subscription_plans(db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    plans = db.scalars(select(SubscriptionPlan).order_by(SubscriptionPlan.price_amount)).all()
+    return {"items": [subscription_plan_json(p) for p in plans]}
+
+
+@app.post("/api/v1/master/subscription-plans", status_code=201, tags=["subscriptions"])
+def master_create_subscription_plan(payload: SubscriptionPlanCreate, db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    plan = SubscriptionPlan(
+        code=payload.code.upper(), name=payload.name, description=payload.description,
+        price_amount=payload.price_amount, billing_interval=payload.billing_interval,
+        trial_days=payload.trial_days, grace_days=payload.grace_days,
+        limits_json=payload.limits, features_json=payload.features, active=True,
+    )
+    db.add(plan)
+    commit_or_conflict(db)
+    return subscription_plan_json(plan)
+
+
+@app.get("/api/v1/master/subscriptions", tags=["subscriptions"])
+def master_list_subscriptions(db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    rows = db.scalars(select(BusinessSubscription).order_by(BusinessSubscription.current_period_end)).all()
+    items = []
+    for row in rows:
+        business = db.get(Business, row.business_id)
+        item = subscription_json(db, row)
+        item["business_name"] = business.name if business else "Unknown"
+        items.append(item)
+    return {"items": items}
+
+
+@app.put("/api/v1/master/businesses/{business_id}/subscription", tags=["subscriptions"])
+def master_assign_subscription(business_id: uuid.UUID, payload: BusinessSubscriptionAssign, db: Db, user: CurrentUser):
+    require_platform_admin(db, user)
+    business = db.get(Business, business_id)
+    plan = db.get(SubscriptionPlan, payload.plan_id)
+    if business is None or business.archived_at is not None:
+        raise HTTPException(status_code=404, detail="Business not found.")
+    if plan is None or not plan.active:
+        raise HTTPException(status_code=404, detail="Active subscription plan not found.")
+    now = payload.starts_at or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    if plan.billing_interval == "yearly":
+        end = now + timedelta(days=365)
+    elif plan.billing_interval == "quarterly":
+        end = now + timedelta(days=90)
+    else:
+        end = now + timedelta(days=30)
+    grace_end = end + timedelta(days=plan.grace_days)
+    current = db.scalar(select(BusinessSubscription).where(
+        BusinessSubscription.business_id == business_id,
+        BusinessSubscription.status.in_({"active", "trialing", "past_due"}),
+    ).order_by(BusinessSubscription.created_at.desc()))
+    if current is None:
+        current = BusinessSubscription(
+            business_id=business_id, plan_id=plan.id, status="trialing" if plan.trial_days else "active",
+            starts_at=now, current_period_start=now,
+            current_period_end=now + timedelta(days=plan.trial_days) if plan.trial_days else end,
+            grace_ends_at=(now + timedelta(days=plan.trial_days + plan.grace_days)) if plan.trial_days else grace_end,
+            auto_renew=payload.auto_renew,
+        )
+        db.add(current)
+    else:
+        current.plan_id = plan.id
+        current.status = "trialing" if plan.trial_days else "active"
+        current.starts_at = now
+        current.current_period_start = now
+        current.current_period_end = now + timedelta(days=plan.trial_days) if plan.trial_days else end
+        current.grace_ends_at = now + timedelta(days=plan.trial_days + plan.grace_days) if plan.trial_days else grace_end
+        current.auto_renew = payload.auto_renew
+    audit(db, business_id, user.id, "subscription.assigned", "subscription", current.id)
+    commit_or_conflict(db)
+    return subscription_json(db, current)
+
+
+@app.get("/api/v1/businesses/{business_id}/subscription", tags=["subscriptions"])
+def business_get_subscription(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    membership = membership_or_404(db, user, business_id)
+    require_permission(membership, "business:read")
+    current = db.scalar(select(BusinessSubscription).where(
+        BusinessSubscription.business_id == business_id,
+        BusinessSubscription.status.in_({"active", "trialing", "past_due"}),
+    ).order_by(BusinessSubscription.created_at.desc()))
+    if current is None:
+        return {"subscription": None}
+    return {"subscription": subscription_json(db, current)}
 
 @app.get("/api/v1/master/overview", tags=["master-admin"])
 def master_overview(db: Db, user: CurrentUser):

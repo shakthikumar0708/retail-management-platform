@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID
@@ -87,6 +88,7 @@ class ProductCreate(StrictModel):
     name: str = Field(min_length=1, max_length=160)
     category: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=500)
     unit_price: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
     tax_rate: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=6, decimal_places=3)
     @field_validator("sku")
@@ -99,6 +101,7 @@ class ProductUpdate(StrictModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     category: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=500)
     unit_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=6, decimal_places=3)
     active: bool | None = None
@@ -155,3 +158,21 @@ class SaleCreate(StrictModel):
     customer_mobile: str | None = Field(default=None, min_length=7, max_length=20)
     membership_card_code: str | None = Field(default=None, min_length=8, max_length=24, pattern=r"^[A-Za-z0-9-]+$")
     redeem_points: int = Field(default=0, ge=0, le=1000000)
+
+
+class SubscriptionPlanCreate(StrictModel):
+    code: str = Field(min_length=2, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+    name: str = Field(min_length=2, max_length=100)
+    description: str | None = Field(default=None, max_length=1000)
+    price_amount: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    billing_interval: Literal["monthly", "quarterly", "yearly"] = "monthly"
+    trial_days: int = Field(default=0, ge=0, le=90)
+    grace_days: int = Field(default=7, ge=0, le=30)
+    limits: dict = Field(default_factory=dict)
+    features: dict = Field(default_factory=dict)
+
+
+class BusinessSubscriptionAssign(StrictModel):
+    plan_id: UUID
+    starts_at: datetime | None = None
+    auto_renew: bool = False

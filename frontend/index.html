@@ -48,6 +48,7 @@
         <a class="active" href="#master-overview" data-master-page="overview">▦ <span>Overview</span></a>
         <a href="#master-businesses" data-master-page="businesses">▣ <span>Businesses</span></a>
         <a href="#master-accounts" data-master-page="accounts">♙ <span>Accounts & hierarchy</span></a>
+        <a href="#master-subscriptions" data-master-page="subscriptions">♛ <span>Premium & subscriptions</span></a>
       </nav>
       <button id="master-logout" class="logout" type="button">Sign out</button>
     </aside>
@@ -330,20 +331,23 @@
       </section>
 
       <section id="catalogue" class="section">
-        <div class="section-heading"><div><p class="eyebrow">CATALOGUE</p><h2>Products</h2><p class="muted">Products are shared across your branches. Stock is tracked separately at each branch.</p></div><div class="search-box"><input id="product-search" type="search" placeholder="Search name, SKU or barcode"><button id="refresh-products" class="secondary" type="button">Refresh</button></div></div>
+        <div class="section-heading"><div><p class="eyebrow">CATALOGUE</p><h2>Products & categories</h2><p class="muted">One shared product catalogue, with stock maintained independently for every branch.</p></div><div class="search-box"><input id="product-search" type="search" placeholder="Search product, SKU or barcode"><button id="refresh-products" class="secondary" type="button">Refresh</button></div></div>
+        <div class="catalogue-summary"><article><span>Products</span><strong id="catalogue-total">0</strong></article><article><span>Categories</span><strong id="catalogue-categories">0</strong></article><article><span>Low stock</span><strong id="catalogue-low-stock">0</strong></article></div>
         <form id="product-form" class="panel owner-only hidden">
-          <div class="panel-title"><div><h3>Add a product</h3><p class="muted">Only the business owner can change the shared catalogue.</p></div><span class="access-pill">OWNER</span></div>
+          <div class="panel-title"><div><h3>Add a product</h3><p class="muted">Add product details, category and an image URL.</p></div><span class="access-pill">OWNER</span></div>
           <div class="form-grid">
-            <label>Product name<input name="name" required maxlength="160" placeholder="e.g. Cotton T-Shirt"></label>
-            <label>SKU<input name="sku" required maxlength="64" placeholder="TSH-001"></label>
+            <label>Product name<input name="name" required maxlength="160" placeholder="e.g. Basmati Rice 1 kg"></label>
+            <label>SKU<input name="sku" required maxlength="64" placeholder="GRC-001"></label>
             <label>Barcode<input name="barcode" maxlength="128" placeholder="Optional"></label>
-            <label>Category<input name="category" maxlength="100" placeholder="Apparel"></label>
+            <label>Category<input name="category" maxlength="100" placeholder="Staples"></label>
+            <label>Product image URL<input name="image_url" type="url" maxlength="500" placeholder="https://..."></label>
             <label>Unit price before tax (₹)<input name="unit_price" type="number" min="0" step="0.01" required></label>
             <label>Tax rate (%)<input name="tax_rate" type="number" min="0" max="100" step="0.001" value="0" required></label>
           </div>
           <button class="primary" type="submit">＋ Save product</button>
         </form>
-        <div class="panel table-panel"><div class="table-title"><h3>Product catalogue</h3><span id="product-count" class="muted">0 products</span></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>SKU</th><th>BARCODE</th><th>PRICE</th><th>TAX</th><th>STATUS</th></tr></thead><tbody id="product-rows"><tr><td colspan="6" class="empty">Sign in to load products.</td></tr></tbody></table></div></div>
+        <div class="catalogue-toolbar"><div id="category-filters" class="category-filters" aria-label="Filter by category"></div><span id="product-count" class="muted">0 products</span></div>
+        <div id="product-card-grid" class="product-card-grid"><div class="panel empty">Sign in to load products.</div></div>
       </section>
 
       <section id="branches" class="section">
@@ -355,7 +359,7 @@
       <section id="inventory" class="section">
         <div class="section-heading"><div><p class="eyebrow">STOCK CONTROL</p><h2>Branch inventory</h2><p class="muted">Managers can update stock only at their assigned branches. Cashiers have read-only access.</p></div></div>
         <form id="inventory-form" class="panel inline-form manager-only hidden"><label>Branch<select name="branch_id" id="inventory-branch" required></select></label><label>Product<select name="product_id" id="inventory-product" required></select></label><label>Quantity<input name="quantity" type="number" min="0" step="0.001" required></label><label>Reorder level<input name="reorder_level" type="number" min="0" step="0.001" value="0" required></label><button class="primary" type="submit">Save stock</button></form>
-        <div class="panel table-panel"><div class="table-title"><h3>Current stock</h3><button id="refresh-inventory" class="secondary" type="button">Refresh</button></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>BRANCH</th><th>SKU</th><th>ON HAND</th><th>REORDER AT</th></tr></thead><tbody id="inventory-rows"><tr><td colspan="5" class="empty">No inventory loaded.</td></tr></tbody></table></div></div>
+        <div class="panel table-panel"><div class="table-title"><h3>Current stock</h3><button id="refresh-inventory" class="secondary" type="button">Refresh</button></div><div class="table-wrap"><table><thead><tr><th>PRODUCT</th><th>BRANCH</th><th>SKU</th><th>ON HAND</th><th>REORDER AT</th><th>STATUS</th></tr></thead><tbody id="inventory-rows"><tr><td colspan="6" class="empty">No inventory loaded.</td></tr></tbody></table></div></div>
       </section>
 
       <section id="customers" class="section customers-authorized">
@@ -393,7 +397,38 @@
         </div>
         <div class="panel permission-guide"><h3>Access responsibilities</h3><div class="permission-grid"><div><strong>Business Admin</strong><p>Business-wide operational access to products, inventory, sales and reports. Cannot create branches, invite users or change reporting lines.</p></div><div><strong>Store Manager</strong><p>Operational access limited to the branch assigned by Master Admin.</p></div><div><strong>Cashier / Staff</strong><p>Store-level access based on the permissions assigned by Master Admin.</p></div></div></div>
       </section>
-      <footer>RetailOS · Workspace · Every sale is validated by the API and recorded in the business audit log.</footer>
+<section id="master-subscriptions" class="master-page hidden">
+        <div class="master-content-grid">
+          <div class="master-panel">
+            <div class="master-panel-heading"><div><h2>Premium plans</h2><p>Configure plan pricing, billing cycles, trial periods and feature limits.</p></div></div>
+            <form id="master-plan-form" class="master-form">
+              <label>Plan code<input name="code" required pattern="[A-Za-z0-9_-]+" placeholder="BASIC"></label>
+              <label>Plan name<input name="name" required placeholder="Basic"></label>
+              <label>Price (INR)<input name="price_amount" type="number" min="0" step="0.01" required></label>
+              <label>Billing cycle<select name="billing_interval"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
+              <label>Trial days<input name="trial_days" type="number" min="0" max="90" value="0"></label>
+              <label>Grace days<input name="grace_days" type="number" min="0" max="30" value="7"></label>
+              <label>Max branches<input name="max_branches" type="number" min="1" value="1"></label>
+              <label>Max users<input name="max_users" type="number" min="1" value="5"></label>
+              <label class="master-check"><input name="advanced_reports" type="checkbox"> Advanced reports</label>
+              <label class="master-check"><input name="stock_transfers" type="checkbox"> Stock transfers</label>
+              <button class="primary" type="submit">＋ Create premium plan</button>
+            </form>
+            <div id="master-plan-cards" class="subscription-plan-list"><p class="muted">Loading plans…</p></div>
+          </div>
+          <div class="master-panel">
+            <div class="master-panel-heading"><div><h2>Company subscriptions</h2><p>Assign plans and monitor renewal dates and remaining days.</p></div></div>
+            <form id="master-subscription-form" class="master-form">
+              <label>Company<select name="business_id" id="subscription-business" required></select></label>
+              <label>Premium plan<select name="plan_id" id="subscription-plan" required></select></label>
+              <label class="master-check"><input name="auto_renew" type="checkbox"> Auto-renew enabled (billing integration required)</label>
+              <button class="primary" type="submit">Assign / renew plan</button>
+            </form>
+            <div class="master-table-wrap"><table><thead><tr><th>COMPANY</th><th>PLAN</th><th>STATUS</th><th>RENEWAL</th><th>DAYS LEFT</th></tr></thead><tbody id="master-subscription-rows"><tr><td colspan="5" class="empty">Loading subscriptions…</td></tr></tbody></table></div>
+          </div>
+        </div>
+      </section>
+            <footer>RetailOS · Workspace · Every sale is validated by the API and recorded in the business audit log.</footer>
     </section>
   </main>
   <script src="app.js"></script>
