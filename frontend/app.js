@@ -10,6 +10,7 @@ let activeBusiness = null;
 let activeRole = null;
 let branches = [];
 let products = [];
+let activeProductCategory = "All";
 
 const $ = (selector) => document.querySelector(selector);
 const authScreen = $("#auth-screen");
@@ -303,31 +304,48 @@ async function loadProducts() {
 }
 
 function renderProducts() {
-  const tbody = $("#product-rows");
-  tbody.replaceChildren();
-  $("#product-count").textContent = products.length + " products";
-  if (!products.length) {
-    const row = document.createElement("tr");
-    const cell = document.createElement("td");
-    cell.colSpan = 6;
-    cell.className = "empty";
-    cell.textContent = "No products yet. Owners can add the first product above.";
-    row.append(cell); tbody.append(row); return;
+  const grid = $("#product-card-grid");
+  if (!grid) return;
+  const categories = ["All", ...new Set(products.map(p => p.category).filter(Boolean).sort())];
+  if (!categories.includes(activeProductCategory)) activeProductCategory = "All";
+  const filters = $("#category-filters");
+  filters.replaceChildren();
+  categories.forEach(category => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "category-filter" + (activeProductCategory === category ? " active" : "");
+    button.textContent = category;
+    button.addEventListener("click", () => { activeProductCategory = category; renderProducts(); });
+    filters.append(button);
+  });
+  const visible = activeProductCategory === "All" ? products : products.filter(p => p.category === activeProductCategory);
+  $("#product-count").textContent = visible.length + " products";
+  $("#catalogue-total").textContent = products.length;
+  $("#catalogue-categories").textContent = new Set(products.map(p => p.category).filter(Boolean)).size;
+  const stockByProduct = new Map();
+  const rows = Array.from(document.querySelectorAll("#inventory-rows tr"));
+  $("#catalogue-low-stock").textContent = rows.filter(row => row.textContent.toLowerCase().includes("low stock")).length;
+  grid.replaceChildren();
+  if (!visible.length) {
+    const empty = document.createElement("div"); empty.className = "panel empty"; empty.textContent = "No products found in this category."; grid.append(empty); return;
   }
-  products.forEach(p => {
-    const row = document.createElement("tr");
-    const values = [p.name, p.sku, p.barcode || "—", "₹" + p.unit_price, p.tax_rate + "%", p.active ? "Active" : "Archived"];
-    values.forEach((value, index) => {
-      const cell = document.createElement("td");
-      cell.textContent = value;
-      if (index === 0) cell.className = "product-name";
-      if (index === 5) cell.className = p.active ? "active-cell" : "inactive-cell";
-      row.append(cell);
-    });
-    tbody.append(row);
+  visible.forEach(p => {
+    const card = document.createElement("article"); card.className = "product-card";
+    const media = document.createElement("div"); media.className = "product-card-media";
+    if (p.image_url && /^https:\/\//i.test(p.image_url)) {
+      const image = document.createElement("img"); image.src = p.image_url; image.alt = p.name; image.loading = "lazy";
+      image.onerror = () => { image.remove(); media.classList.add("image-fallback"); media.textContent = "🛒"; };
+      media.append(image);
+    } else { media.classList.add("image-fallback"); media.textContent = "🛒"; }
+    const body = document.createElement("div"); body.className = "product-card-body";
+    const category = document.createElement("span"); category.className = "product-category"; category.textContent = p.category || "Uncategorised";
+    const name = document.createElement("strong"); name.textContent = p.name;
+    const sku = document.createElement("small"); sku.textContent = p.sku;
+    const price = document.createElement("b"); price.textContent = "₹" + Number(p.unit_price).toFixed(2);
+    const state = document.createElement("span"); state.className = "product-state " + (p.active ? "active" : "inactive"); state.textContent = p.active ? "Active" : "Archived";
+    body.append(category,name,sku,price,state); card.append(media,body); grid.append(card);
   });
 }
-
 async function loadInventory() {
   if (!activeBusiness) return;
   try {
@@ -398,6 +416,7 @@ $("#product-form").addEventListener("submit", async event => {
   const form = formObject(event.currentTarget);
   if (!form.barcode) delete form.barcode;
   if (!form.category) delete form.category;
+  if (!form.image_url) delete form.image_url;
   try {
     await api("/businesses/" + activeBusiness.id + "/products", { method: "POST", body: JSON.stringify({ ...form, unit_price: Number(form.unit_price), tax_rate: Number(form.tax_rate) }) });
     event.currentTarget.reset();
