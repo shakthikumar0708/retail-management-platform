@@ -22,7 +22,7 @@ from .dependencies import (
 from .models import AuditLog, AuthSession, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, PlatformAdmin, Product, User, UserBranchAccess, SubscriptionPlan, BusinessSubscription, SubscriptionPayment
 from .schemas import (
     AcceptInvitationRequest, BranchCreate, BusinessCreate, InventoryUpsert, LoginRequest,
-    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest, SubscriptionPlanCreate, BusinessSubscriptionAssign,
+    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, PlatformAdminCreate, PlatformAdminStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest, SubscriptionPlanCreate, BusinessSubscriptionAssign,
 )
 from .security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from .settings import settings
@@ -335,6 +335,7 @@ def me(db: Db, user: CurrentUser):
             "user": {"id": str(user.id), "email": user.email, "full_name": user.full_name},
             "businesses": [],
             "access_mode": "platform_admin",
+            "platform_admin_role": platform_admin.role,
             "active_branch_id": None,
         }
     query = select(BusinessMembership, Business).join(Business, Business.id == BusinessMembership.business_id).where(
@@ -378,7 +379,13 @@ def me(db: Db, user: CurrentUser):
 def require_platform_admin(db: Session, user: User) -> None:
     admin = db.get(PlatformAdmin, user.id)
     if admin is None or not admin.active:
-        raise HTTPException(status_code=403, detail="Master Admin access is required.")
+        raise HTTPException(status_code=403, detail="Platform Master access is required.")
+
+
+def require_super_platform_admin(db: Session, user: User) -> None:
+    admin = db.get(PlatformAdmin, user.id)
+    if admin is None or not admin.active or admin.role != "super_admin":
+        raise HTTPException(status_code=403, detail="Super Platform Master access is required.")
 
 
 
@@ -974,3 +981,52 @@ from .sales import router as sales_router
 app.include_router(sales_router)
 from .customers import router as customers_router
 app.include_router(customers_router)
+
+
+@app.get("/api/v1/master/platform-admins", tags=["master-admin"])
+def master_list_platform_admins(db: Db, user: CurrentUser):
+    require_super_platform_admin(db, user)
+    rows = db.execute(
+        select(PlatformAdmin, User).join(User, User.id == PlatformAdmin.user_id)
+        .order_by(PlatformAdmin.created_at.desc())
+    ).all()
+    return {"items": [{
+        "user_id": str(admin.user_id), "name": account.full_name,
+        "email": account.email, "role": admin.role, "active": admin.active,
+        "created_at": admin.created_at.isoformat() if admin.created_at else None,
+    } for admin, account in rows]}
+
+
+@app.post("/api/v1/master/platform-admins", status_code=201, tags=["master-admin"])
+def master_create_platform_admin(payload: PlatformAdminCreate, db: Db, user: CurrentUser):
+    require_super_platform_admin(db, user)
+    account = db.scalar(select(User).where(User.email == payload.email.lower()))
+    if account is None or account.status != "active":
+        raise HTTPException(status_code=404, detail="An existing active user account with this email is required.")
+    if db.get(PlatformAdmin, account.id) is not None:
+        raise HTTPException(status_code=409, detail="This account is already a Platform Master.")
+    db.add(PlatformAdmin(user_id=account.id, role="platform_admin", active=True, created_by_user_id=user.id))
+    db.commit()
+    return {"user_id": str(account.id), "email": account.email, "role": "platform_admin", "active": True}
+
+
+@app.patch("/api/v1/master/platform-admins/{admin_user_id}/status", tags=["master-admin"])
+def master_update_platform_admin_status(admin_user_id: uuid.UUID, payload: PlatformAdminStatusUpdate, db: Db, user: CurrentUser):
+    require_super_platform_admin(db, user)
+    target = db.get(PlatformAdmin, admin_user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Platform Master not found.")
+    if target.role == "super_admin":
+        raise HTTPException(status_code=403, detail="Super Platform Master accounts cannot be changed here.")
+    if admin_user_id == user.id:
+        raise HTTPException(status_code=409, detail="You cannot disable your own account.")
+    target.active = payload.active
+    account = db.get(User, admin_user_id)
+    if account is not None:
+        account.token_version += 1
+        now = datetime.now(timezone.utc)
+        db.query(AuthSession).filter(AuthSession.user_id == admin_user_id, AuthSession.revoked_at.is_(None)).update(
+            {AuthSession.revoked_at: now}, synchronize_session=False
+        )
+    db.commit()
+    return {"user_id": str(admin_user_id), "active": target.active}
