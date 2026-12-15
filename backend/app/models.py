@@ -102,6 +102,7 @@ class Product(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     category: Mapped[str | None] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(String(2000))
+    image_url: Mapped[str | None] = mapped_column(String(500))
     unit_price: Mapped[object] = mapped_column(Numeric(14, 2), nullable=False)
     tax_rate: Mapped[object] = mapped_column(Numeric(6, 3), nullable=False, default=0)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
