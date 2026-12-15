@@ -88,7 +88,7 @@
               <h3>Create login invitation</h3><p class="muted">Master Admin controls account creation. The invitee activates the account using the token on the existing Accept invite screen.</p>
               <form id="master-invite-form" class="master-form compact">
                 <label>Email address<input name="email" type="email" required maxlength="320" placeholder="person@example.com"></label>
-                <label>Role<select name="role"><option value="admin" selected>Business Admin</option><option value="manager">Store Manager</option><option value="cashier">Cashier</option><option value="staff">Staff</option></select></label>
+                <label>Role<select name="role"><option value="owner">Business Owner</option><option value="admin" selected>Business Admin</option><option value="manager">Store Manager</option><option value="cashier">Cashier</option><option value="staff">Staff</option></select></label>
                 <label id="master-branch-field">Assigned branch<select name="branch_id" id="master-invite-branch"></select></label>
                 <label id="master-reports-field">Reports to<select name="reports_to_membership_id" id="master-reports-to"><option value="">No reporting manager</option></select></label>
                 <button class="primary" type="submit">Create invitation token</button>
