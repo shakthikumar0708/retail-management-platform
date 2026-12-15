@@ -6,7 +6,7 @@ never accepted as a command-line argument or stored in source control.
 import argparse
 import getpass
 import os
-import sys\nfrom argparse import ArgumentParser
+import sys
 
 from sqlalchemy import select
 
@@ -19,7 +19,8 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Provision a RetailOS Master Admin.")
     parser.add_argument("--email", default=os.getenv("MASTER_ADMIN_EMAIL"))
     parser.add_argument("--name", default=os.getenv("MASTER_ADMIN_NAME"))
-    parser.add_argument("--mobile", default=os.getenv("MASTER_ADMIN_MOBILE"))\n    parser.add_argument("--role", choices=("super_admin", "platform_admin"), default="super_admin")
+    parser.add_argument("--mobile", default=os.getenv("MASTER_ADMIN_MOBILE"))
+    parser.add_argument("--role", choices=("super_admin", "platform_admin"), default="super_admin")
     return parser.parse_args()
 
 
