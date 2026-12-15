@@ -1241,3 +1241,10 @@ input[type="number"]::-webkit-outer-spin-button {
 .product-state{font-size:10px;font-weight:700}.product-state.active{color:#16835e}.product-state.inactive{color:#a15b36}
 @media(max-width:1000px){.product-card-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){.product-card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.product-card-media{height:118px}.catalogue-summary{gap:7px}.catalogue-summary article{padding:11px}.catalogue-toolbar{align-items:flex-start;flex-direction:column}}
+
+.inventory-product-cell{display:flex;align-items:center;gap:9px;min-width:170px}
+.inventory-product-cell img{width:38px;height:38px;object-fit:contain;border:1px solid #edf0f5;border-radius:8px;background:#fff;padding:3px}
+.inventory-product-cell strong{font-size:12px;color:#30435e}
+.stock-status{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap}
+.stock-status.healthy{background:#eaf8f1;color:#16835e}
+.stock-status.low{background:#fff2e8;color:#b45b20}
