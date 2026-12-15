@@ -22,7 +22,7 @@ from .dependencies import (
 from .models import AuditLog, AuthSession, Branch, BranchInventory, Business, BusinessMembership, MemberInvitation, PlatformAdmin, Product, User, UserBranchAccess, SubscriptionPlan, BusinessSubscription, SubscriptionPayment
 from .schemas import (
     AcceptInvitationRequest, BranchCreate, BusinessCreate, InventoryUpsert, LoginRequest,
-    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberStatusUpdate, PlatformAdminCreate, PlatformAdminStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest, SubscriptionPlanCreate, BusinessSubscriptionAssign,
+    MasterBusinessCreate, MasterInvitationCreate, MemberBranchesUpdate, MemberInviteCreate, MemberRoleUpdate, MemberStatusUpdate, PlatformAdminCreate, PlatformAdminStatusUpdate, ProductCreate, ProductUpdate, RegisterRequest, SubscriptionPlanCreate, BusinessSubscriptionAssign,
 )
 from .security import DUMMY_PASSWORD_HASH, create_access_token, hash_password, verify_password
 from .settings import settings
