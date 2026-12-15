@@ -10,6 +10,7 @@ let activeBusiness = null;
 let activeRole = null;
 let branches = [];
 let products = [];
+let inventoryItems = [];
 let activeProductCategory = "All";
 
 const $ = (selector) => document.querySelector(selector);
@@ -322,9 +323,7 @@ function renderProducts() {
   $("#product-count").textContent = visible.length + " products";
   $("#catalogue-total").textContent = products.length;
   $("#catalogue-categories").textContent = new Set(products.map(p => p.category).filter(Boolean)).size;
-  const stockByProduct = new Map();
-  const rows = Array.from(document.querySelectorAll("#inventory-rows tr"));
-  $("#catalogue-low-stock").textContent = rows.filter(row => row.textContent.toLowerCase().includes("low stock")).length;
+  $("#catalogue-low-stock").textContent = inventoryItems.filter(item => Number(item.quantity) <= Number(item.reorder_level)).length;
   grid.replaceChildren();
   if (!visible.length) {
     const empty = document.createElement("div"); empty.className = "panel empty"; empty.textContent = "No products found in this category."; grid.append(empty); return;
@@ -350,20 +349,34 @@ async function loadInventory() {
   if (!activeBusiness) return;
   try {
     const result = await api("/businesses/" + activeBusiness.id + "/inventory");
+    inventoryItems = result.items || [];
     const tbody = $("#inventory-rows");
     tbody.replaceChildren();
-    if (!result.items.length) {
+    if (!inventoryItems.length) {
       const row = document.createElement("tr");
-      const cell = document.createElement("td"); cell.colSpan = 5; cell.className = "empty";
+      const cell = document.createElement("td"); cell.colSpan = 6; cell.className = "empty";
       cell.textContent = "No stock records yet. Add stock for a product and branch.";
       row.append(cell); tbody.append(row); return;
     }
-    result.items.forEach(item => {
+    inventoryItems.forEach(item => {
       const row = document.createElement("tr");
-      [item.product.name, branches.find(b => b.id === item.branch_id)?.name || "Assigned branch", item.product.sku, item.quantity, item.reorder_level]
+      const productCell = document.createElement("td");
+      const productWrap = document.createElement("div"); productWrap.className = "inventory-product-cell";
+      if (item.product.image_url && /^https:\/\//i.test(item.product.image_url)) {
+        const image = document.createElement("img"); image.src = item.product.image_url; image.alt = ""; image.loading = "lazy";
+        image.onerror = () => image.remove(); productWrap.append(image);
+      }
+      const name = document.createElement("strong"); name.textContent = item.product.name;
+      productWrap.append(name); productCell.append(productWrap); row.append(productCell);
+      [branches.find(b => b.id === item.branch_id)?.name || "Assigned branch", item.product.sku, item.quantity, item.reorder_level]
         .forEach(value => { const cell = document.createElement("td"); cell.textContent = value; row.append(cell); });
+      const statusCell = document.createElement("td");
+      const low = Number(item.quantity) <= Number(item.reorder_level);
+      const status = document.createElement("span"); status.className = "stock-status " + (low ? "low" : "healthy");
+      status.textContent = low ? "Low stock" : "In stock"; statusCell.append(status); row.append(statusCell);
       tbody.append(row);
     });
+    $("#catalogue-low-stock").textContent = inventoryItems.filter(item => Number(item.quantity) <= Number(item.reorder_level)).length;
   } catch (error) { showMessage($("#workspace-message"), error.message, "error"); }
 }
 
