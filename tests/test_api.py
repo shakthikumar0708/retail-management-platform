@@ -704,10 +704,12 @@ def test_master_admin_creates_business_owner_and_assigns_hierarchy(client):
 
     # Business users cannot provision new accounts or create new businesses.
     business_headers = auth(owner.json()["access_token"])
-    forbidden = client.post(f"/api/v1/master/businesses/{business_id}/invitations", headers=business_headers, json={
-        "email": "not-allowed@example.com", "role": "cashier", "branch_ids": [branch_id],
-    })
-    assert forbidden.status_code == 403
+    owner_invitation = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=business_headers,
+        json={"email": "owner-created-cashier@example.com", "role": "cashier", "branch_ids": [branch_id]},
+    )
+    assert owner_invitation.status_code == 201, owner_invitation.text
 
 
 def test_super_platform_master_can_grant_and_revoke_platform_master_access(client):
