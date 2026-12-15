@@ -87,6 +87,7 @@ class ProductCreate(StrictModel):
     name: str = Field(min_length=1, max_length=160)
     category: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=500)
     unit_price: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
     tax_rate: Decimal = Field(default=Decimal("0"), ge=0, le=100, max_digits=6, decimal_places=3)
     @field_validator("sku")
@@ -99,6 +100,7 @@ class ProductUpdate(StrictModel):
     name: str | None = Field(default=None, min_length=1, max_length=160)
     category: str | None = Field(default=None, max_length=100)
     description: str | None = Field(default=None, max_length=2000)
+    image_url: str | None = Field(default=None, max_length=500)
     unit_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     tax_rate: Decimal | None = Field(default=None, ge=0, le=100, max_digits=6, decimal_places=3)
     active: bool | None = None
