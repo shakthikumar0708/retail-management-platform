@@ -48,6 +48,7 @@
         <a class="active" href="#master-overview" data-master-page="overview">▦ <span>Overview</span></a>
         <a href="#master-businesses" data-master-page="businesses">▣ <span>Businesses</span></a>
         <a href="#master-accounts" data-master-page="accounts">♙ <span>Accounts & hierarchy</span></a>
+        <a href="#master-subscriptions" data-master-page="subscriptions">♛ <span>Premium & subscriptions</span></a>
       </nav>
       <button id="master-logout" class="logout" type="button">Sign out</button>
     </aside>
@@ -396,7 +397,38 @@
         </div>
         <div class="panel permission-guide"><h3>Access responsibilities</h3><div class="permission-grid"><div><strong>Business Admin</strong><p>Business-wide operational access to products, inventory, sales and reports. Cannot create branches, invite users or change reporting lines.</p></div><div><strong>Store Manager</strong><p>Operational access limited to the branch assigned by Master Admin.</p></div><div><strong>Cashier / Staff</strong><p>Store-level access based on the permissions assigned by Master Admin.</p></div></div></div>
       </section>
-      <footer>RetailOS · Workspace · Every sale is validated by the API and recorded in the business audit log.</footer>
+<section id="master-subscriptions" class="master-page hidden">
+        <div class="master-content-grid">
+          <div class="master-panel">
+            <div class="master-panel-heading"><div><h2>Premium plans</h2><p>Configure plan pricing, billing cycles, trial periods and feature limits.</p></div></div>
+            <form id="master-plan-form" class="master-form">
+              <label>Plan code<input name="code" required pattern="[A-Za-z0-9_-]+" placeholder="BASIC"></label>
+              <label>Plan name<input name="name" required placeholder="Basic"></label>
+              <label>Price (INR)<input name="price_amount" type="number" min="0" step="0.01" required></label>
+              <label>Billing cycle<select name="billing_interval"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
+              <label>Trial days<input name="trial_days" type="number" min="0" max="90" value="0"></label>
+              <label>Grace days<input name="grace_days" type="number" min="0" max="30" value="7"></label>
+              <label>Max branches<input name="max_branches" type="number" min="1" value="1"></label>
+              <label>Max users<input name="max_users" type="number" min="1" value="5"></label>
+              <label class="master-check"><input name="advanced_reports" type="checkbox"> Advanced reports</label>
+              <label class="master-check"><input name="stock_transfers" type="checkbox"> Stock transfers</label>
+              <button class="primary" type="submit">＋ Create premium plan</button>
+            </form>
+            <div id="master-plan-cards" class="subscription-plan-list"><p class="muted">Loading plans…</p></div>
+          </div>
+          <div class="master-panel">
+            <div class="master-panel-heading"><div><h2>Company subscriptions</h2><p>Assign plans and monitor renewal dates and remaining days.</p></div></div>
+            <form id="master-subscription-form" class="master-form">
+              <label>Company<select name="business_id" id="subscription-business" required></select></label>
+              <label>Premium plan<select name="plan_id" id="subscription-plan" required></select></label>
+              <label class="master-check"><input name="auto_renew" type="checkbox"> Auto-renew enabled (billing integration required)</label>
+              <button class="primary" type="submit">Assign / renew plan</button>
+            </form>
+            <div class="master-table-wrap"><table><thead><tr><th>COMPANY</th><th>PLAN</th><th>STATUS</th><th>RENEWAL</th><th>DAYS LEFT</th></tr></thead><tbody id="master-subscription-rows"><tr><td colspan="5" class="empty">Loading subscriptions…</td></tr></tbody></table></div>
+          </div>
+        </div>
+      </section>
+            <footer>RetailOS · Workspace · Every sale is validated by the API and recorded in the business audit log.</footer>
     </section>
   </main>
   <script src="app.js"></script>
