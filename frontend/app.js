@@ -479,7 +479,7 @@ async function loadTeam() {
       const name = document.createElement("strong"); name.textContent = member.name;
       const email = document.createElement("small"); email.textContent = member.email;
       person.append(name, email); row.append(person);
-      const role = document.createElement("td"); role.textContent = member.role.replaceAll("_", " ").replace(/\\b\\w/g, x => x.toUpperCase()); row.append(role);
+      const role = document.createElement("td"); role.textContent = member.role.replaceAll("_", " ").replace(/\b\w/g, x => x.toUpperCase()); row.append(role);
       const parent = (result.items || []).find(item => item.membership_id === member.reports_to_membership_id);
       const reports = document.createElement("td"); reports.textContent = parent ? parent.name : "—"; row.append(reports);
       const branch = document.createElement("td"); branch.textContent = (member.branch_ids || []).map(id => branchNames.get(id) || "Assigned branch").join(", ") || "All branches"; row.append(branch);
@@ -493,7 +493,7 @@ async function loadTeam() {
           const nextRole = roleChoice.trim().toLowerCase();
           if (!["manager", "cashier", "staff"].includes(nextRole)) { showMessage($("#team-message"), "Choose manager, cashier or staff.", "error"); return; }
           const parents = (result.items || []).filter(x => ["owner", "admin", "manager"].includes(x.role) && x.status === "active");
-          const parentList = parents.map((x, i) => (i + 1) + ". " + x.name + " (" + x.role + ")").join("\\n");
+          const parentList = parents.map((x, i) => (i + 1) + ". " + x.name + " (" + x.role + ")").join("\n");
           const parentNumber = prompt("Choose reporting manager number:\\n" + parentList, String(Math.max(1, parents.findIndex(x => x.membership_id === member.reports_to_membership_id) + 1)));
           const parent = parents[Number(parentNumber) - 1];
           if (!parent) { showMessage($("#team-message"), "Select a valid reporting manager.", "error"); return; }
@@ -506,7 +506,7 @@ async function loadTeam() {
         const branchesButton = document.createElement("button"); branchesButton.type = "button"; branchesButton.className = "secondary"; branchesButton.textContent = "Branches";
         branchesButton.addEventListener("click", async () => {
           const choices = branches.filter(x => x.status === "active");
-          const list = choices.map((x,i)=>(i+1)+". "+x.name).join("\\n");
+          const list = choices.map((x,i)=>(i+1)+". "+x.name).join("\n");
           const answer = prompt("Enter branch numbers separated by commas:\\n"+list, choices.map((x,i)=>(member.branch_ids||[]).includes(x.id)?i+1:null).filter(Boolean).join(","));
           if (answer === null) return;
           const selected = answer.split(",").map(x=>Number(x.trim())).filter(Number.isInteger).map(n=>choices[n-1]).filter(Boolean);
