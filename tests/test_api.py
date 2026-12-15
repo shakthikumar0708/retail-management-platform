@@ -754,3 +754,78 @@ def test_super_platform_master_can_grant_and_revoke_platform_master_access(clien
     assert revoked.status_code == 200, revoked.text
     revoked_access = client.get("/api/v1/auth/me", headers=auth(delegated_login.json()["access_token"]))
     assert revoked_access.status_code == 401
+
+
+def test_business_owner_and_branch_manager_can_manage_their_team(client):
+    owner = create_owner(client, "team-owner@example.com")
+    business_id = owner["business"]["id"]
+    first_branch_id = owner["first_branch"]["id"]
+    owner_headers = auth(owner["access_token"])
+
+    second = client.post(
+        f"/api/v1/businesses/{business_id}/branches",
+        headers=owner_headers,
+        json={"name": "Anna Nagar", "code": "ANNANAGAR"},
+    )
+    assert second.status_code == 201, second.text
+    second_branch_id = second.json()["id"]
+
+    manager_invite = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=owner_headers,
+        json={"email": "team-manager@example.com", "role": "manager", "branch_ids": [first_branch_id]},
+    )
+    assert manager_invite.status_code == 201, manager_invite.text
+    manager_accept = client.post("/api/v1/auth/accept-invitation", json={
+        "token": manager_invite.json()["one_time_invitation_token"],
+        "full_name": "Team Manager",
+        "password": "A-Strong-Manager-Password-123",
+    })
+    assert manager_accept.status_code == 201, manager_accept.text
+    manager_login = client.post("/api/v1/auth/login", json={
+        "email": "team-manager@example.com",
+        "password": "A-Strong-Manager-Password-123",
+        "branch_id": first_branch_id,
+    })
+    assert manager_login.status_code == 200, manager_login.text
+    manager_headers = auth(manager_login.json()["access_token"])
+
+    owner_members = client.get(f"/api/v1/businesses/{business_id}/members", headers=owner_headers)
+    assert owner_members.status_code == 200
+    manager_member = next(item for item in owner_members.json()["items"] if item["email"] == "team-manager@example.com")
+
+    cashier_invite = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=manager_headers,
+        json={"email": "team-cashier@example.com", "role": "cashier", "branch_ids": [first_branch_id]},
+    )
+    assert cashier_invite.status_code == 201, cashier_invite.text
+    cashier = client.post("/api/v1/auth/accept-invitation", json={
+        "token": cashier_invite.json()["one_time_invitation_token"],
+        "full_name": "Team Cashier",
+        "password": "A-Strong-Cashier-Password-123",
+    })
+    assert cashier.status_code == 201, cashier.text
+
+    manager_members = client.get(f"/api/v1/businesses/{business_id}/members", headers=manager_headers)
+    assert manager_members.status_code == 200
+    assert [item["email"] for item in manager_members.json()["items"]] == ["team-cashier@example.com"]
+    assert manager_members.json()["items"][0]["reports_to_membership_id"] == manager_member["membership_id"]
+
+    wrong_branch = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=manager_headers,
+        json={"email": "wrong-branch-staff@example.com", "role": "staff", "branch_ids": [second_branch_id]},
+    )
+    assert wrong_branch.status_code == 403
+
+    elevated_role = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=manager_headers,
+        json={"email": "unauthorized-manager@example.com", "role": "manager", "branch_ids": [first_branch_id]},
+    )
+    assert elevated_role.status_code == 403
+
+    cashier_token = cashier.json()["access_token"]
+    no_team_access = client.get(f"/api/v1/businesses/{business_id}/members", headers=auth(cashier_token))
+    assert no_team_access.status_code == 403
