@@ -2,22 +2,19 @@
 
 Use the Authorization: Bearer <access_token> header on protected endpoints. Tokens expire after the configured short lifetime; sign in again when expired. Do not put real tokens in screenshots, Git commits or logs.
 
-## Register owner and first shop
+## Provision the first Master Admin
 
-POST /api/v1/auth/register
+Public self-registration is disabled. After database migrations, an operator with backend access provisions the first platform-level Master Admin:
 
-~~~json
-{
-  "business_name": "Chennai Fashion Store",
-  "owner_full_name": "Store Owner",
-  "email": "owner@example.com",
-  "password": "a-long-unique-password-12",
-  "mobile": "+919876543210",
-  "first_branch_name": "Main Store"
-}
+~~~bash
+docker compose --env-file .env -f infra/docker-compose.yml exec api sh
+cd /app
+python -m scripts.create_master_admin --email admin@example.com --name "Platform Admin"
 ~~~
 
-The response contains a bearer token, business ID and first branch ID. Keep the token private.
+The script prompts for the password twice (minimum 16 characters). Do not put the password in a command, environment variable, or Git commit. Sign in through the web login page; the Master Admin can then create businesses, branches and team invitations.
+
+`POST /api/v1/auth/register` intentionally returns HTTP 403. Business creation and first-branch provisioning are restricted to the Master Admin.
 
 ## Sign in
 
@@ -151,7 +148,7 @@ The sale response includes `subtotal`, `tax_total`, `discount_amount`, `grand_to
 
 ## Persistent login session
 
-- Successful registration, login and invitation acceptance set a refresh cookie named retailos_refresh.
+- Successful login and invitation acceptance set a refresh cookie named retailos_refresh. Public registration is disabled.
 - The cookie is HttpOnly, SameSite=Lax, Secure in production, scoped to /api/v1/auth, and has a 30-day absolute server-side lifetime from login. Silent refresh does not extend the maximum session lifetime.
 - POST /api/v1/auth/refresh rotates the cookie value and returns a fresh short-lived access token. Only a hash of each refresh token is stored. If the browser supplies an Origin header, it must match a configured CORS origin.
 - POST /api/v1/auth/logout revokes all active sessions for the account and increments the user token version.
@@ -159,13 +156,12 @@ The sale response includes `subtotal`, `tax_total`, `discount_amount`, `grand_to
 
 ## Owner-wide and branch-specific login
 
-POST /api/v1/auth/login accepts email, password and optional branch_id.
+POST /api/v1/auth/login accepts an email and password.
 
-- Owner: leave branch_id empty. The login is owner-wide and lists all branches in businesses where the user has an owner membership. Supplying one of the owner's branch IDs still gives owner-wide access.
-- Manager/cashier: branch_id is required. The branch must be active and the user must have an active membership plus an explicit UserBranchAccess assignment for that branch.
-- The signed access token contains the selected business and branch. Business membership, branch list, inventory, sales and report endpoints enforce that scope on the server.
-- A branch user must sign out and sign in again with another assigned branch ID to change their active store.
-- Product catalogue and customer/membership directory remain business-wide shared resources; branch stock, sales and reports are store-scoped.
+- Platform Master Admin and business owner/admin accounts receive owner-wide access.
+- Manager/cashier/staff accounts must have exactly one active branch assignment for direct sign-in. If an account has zero or multiple active branch assignments, sign-in is denied and the account must be corrected by the Master Admin.
+- For branch-scoped accounts, the server derives the business and branch from the active assignment; clients cannot select an arbitrary branch by passing a branch ID.
+- Business membership, branch list, inventory, sales and report endpoints enforce the resulting scope on the server.
 
 The GET /api/v1/auth/me response includes access_mode (owner_all_branches or single_branch) and, for a branch login, active_branch_id.
 ## Workspace dashboard and responsive POS
