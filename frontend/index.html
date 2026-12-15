@@ -402,12 +402,23 @@
       </section>
 
       <section id="team" class="section">
-        <div class="section-heading"><div><p class="eyebrow">PEOPLE & PERMISSIONS</p><h2>Team access</h2><p class="muted">Employee accounts, roles, reporting lines and branch assignments are managed centrally by the Master Admin.</p></div></div>
-        <div class="panel hidden"><div class="panel-title"><div><h3>Invite a team member</h3><p class="muted">Account creation is managed centrally by the Master Admin.</p></div><span class="access-pill">MASTER ADMIN</span></div>
-          <form id="invite-form" class="inline-form"><label>Email address<input name="email" type="email" required maxlength="320" placeholder="employee@example.com"></label><label>Role<select name="role"><option value="manager">Manager</option><option value="cashier">Cashier</option></select></label><label>Branch access<select id="invite-branches" name="branch_ids" multiple required></select></label><button class="primary" type="submit">Create invitation</button></form>
-          <div id="invite-result" class="invite-result hidden"><strong>One-time invitation token</strong><p>Share it privately with the invited person. It will not be displayed again.</p><code id="invite-token"></code><button id="copy-invite" class="secondary" type="button">Copy token</button></div>
+        <div class="section-heading"><div><p class="eyebrow">PEOPLE & PERMISSIONS</p><h2>Team access</h2><p class="muted">Business Owners manage branch managers and store staff. Branch Managers can invite cashiers and staff only to their assigned store.</p></div></div>
+        <div class="panel team-invite-panel">
+          <div class="panel-title"><div><h3>Invite a team member</h3><p class="muted">Create a secure one-time invitation. The invitee sets their password when accepting it.</p></div><span class="access-pill">AUTHORIZED MANAGERS</span></div>
+          <form id="invite-form" class="inline-form">
+            <label>Email address<input name="email" type="email" required maxlength="320" placeholder="employee@example.com"></label>
+            <label>Role<select name="role" id="invite-role"><option value="manager">Branch Manager</option><option value="cashier">Cashier</option><option value="staff">Staff</option></select></label>
+            <label>Assigned branch<select id="invite-branches" name="branch_id" required></select></label>
+            <button class="primary" type="submit">＋ Create invitation</button>
+          </form>
+          <div id="invite-result" class="invite-result hidden"><strong>One-time invitation token</strong><p>Share it privately with the invited person. It expires after 48 hours and is shown only once.</p><code id="invite-token"></code><button id="copy-invite" class="secondary" type="button">Copy token</button></div>
+          <p id="team-message" class="message" role="status"></p>
         </div>
-        <div class="panel permission-guide"><h3>Access responsibilities</h3><div class="permission-grid"><div><strong>Business Admin</strong><p>Business-wide operational access to products, inventory, sales and reports. Cannot create branches, invite users or change reporting lines.</p></div><div><strong>Store Manager</strong><p>Operational access limited to the branch assigned by Master Admin.</p></div><div><strong>Cashier / Staff</strong><p>Store-level access based on the permissions assigned by Master Admin.</p></div></div></div>
+        <div class="panel table-panel">
+          <div class="table-title"><h3>My team</h3><button id="team-refresh" class="secondary" type="button">Refresh team</button></div>
+          <div class="table-wrap"><table><thead><tr><th>NAME / EMAIL</th><th>ROLE</th><th>REPORTS TO</th><th>BRANCH</th><th>STATUS</th></tr></thead><tbody id="team-member-rows"><tr><td colspan="5" class="empty">Team members will appear here.</td></tr></tbody></table></div>
+        </div>
+        <div class="panel permission-guide"><h3>Who can invite?</h3><div class="permission-grid"><div><strong>Business Owner / Admin</strong><p>Can invite Branch Managers, Cashiers and Staff to a selected branch and review the business team.</p></div><div><strong>Branch Manager</strong><p>Can invite Cashiers and Staff only to their assigned branch. New team members report to that manager.</p></div><div><strong>Cashier / Staff</strong><p>Can use assigned operational features but cannot create accounts or manage team access.</p></div></div></div>
       </section>
 <section id="master-subscriptions" class="master-page hidden">
         <div class="master-content-grid">
