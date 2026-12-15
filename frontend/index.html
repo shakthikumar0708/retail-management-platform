@@ -47,7 +47,7 @@
       <nav>
         <a class="active" href="#master-overview" data-master-page="overview">▦ <span>Overview</span></a>
         <a href="#master-businesses" data-master-page="businesses">▣ <span>Businesses</span></a>
-        <a href="#master-accounts" data-master-page="accounts">♙ <span>Accounts & hierarchy</span></a>
+        <a href="#master-accounts" data-master-page="accounts">♙ <span>Accounts & hierarchy</span></a>\n        <a href="#master-platform-admins" data-master-page="platform-admins" id="master-platform-admins-nav" class="hidden">♛ <span>Platform Masters</span></a>
         <a href="#master-subscriptions" data-master-page="subscriptions">♛ <span>Premium & subscriptions</span></a>
       </nav>
       <button id="master-logout" class="logout" type="button">Sign out</button>
@@ -104,7 +104,18 @@
       <section id="master-accounts" class="master-page hidden">
         <div class="master-panel"><div class="master-panel-heading"><div><h2>Centralized account creation</h2><p>All login identities are created through Master Admin invitations. Business Admins cannot create or promote accounts.</p></div></div><div class="master-permission-list"><div><strong>Master Admin</strong><span>Creates businesses, every login account, roles and branch assignments.</span></div><div><strong>Business Owner / Admin</strong><span>Business-wide access across assigned business branches; cannot create login accounts.</span></div><div><strong>Store Manager</strong><span>Access only to the assigned store and reports to the selected business administrator.</span></div><div><strong>Cashier / Staff</strong><span>Access only to the assigned store and assigned operational permissions.</span></div></div></div>
       </section>
-      <footer>RetailOS · Master Admin · Centralized business and account governance.</footer>
+      <section id="master-platform-admins" class="master-page hidden">
+        <div class="master-panel">
+          <div class="master-panel-heading"><div><h2>Platform Master accounts</h2><p>Only the Super Platform Master can grant or revoke platform-wide administration.</p></div></div>
+          <form id="master-platform-admin-form" class="master-form compact">
+            <label>Existing user email<input name="email" type="email" required maxlength="320" placeholder="existing-user@example.com"></label>
+            <button class="primary" type="submit">＋ Grant Platform Master access</button>
+          </form>
+          <p class="muted">The user must already have an active RetailOS account. This action grants platform-wide company administration; it does not create a new login or reset their password.</p>
+          <div class="master-table-wrap"><table><thead><tr><th>NAME / EMAIL</th><th>ROLE</th><th>STATUS</th><th></th></tr></thead><tbody id="master-platform-admin-rows"><tr><td colspan="4" class="empty">Loading platform administrators…</td></tr></tbody></table></div>
+        </div>
+      </section>
+      <footer>RetailOS · Platform governance · Role-based administration.</footer>
     </section>
   </main>
   <main id="workspace" class="workspace-shell hidden">
