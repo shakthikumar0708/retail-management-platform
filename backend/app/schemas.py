@@ -79,6 +79,10 @@ class AcceptInvitationRequest(StrictModel):
 class MemberStatusUpdate(StrictModel):
     active: bool
 
+class MemberRoleUpdate(StrictModel):
+    role: Literal["manager", "cashier", "staff"]
+    reports_to_membership_id: UUID
+
 class MemberBranchesUpdate(StrictModel):
     branch_ids: list[UUID] = Field(min_length=1, max_length=100)
 

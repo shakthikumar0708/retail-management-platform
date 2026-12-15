@@ -466,7 +466,10 @@ $("#inventory-form").addEventListener("submit", async event => {
 async function loadTeam() {
   if (!activeBusiness || !["owner", "admin", "manager"].includes(activeRole)) return;
   try {
-    const result = await api("/businesses/" + activeBusiness.id + "/members");
+    const [result, invitationResult] = await Promise.all([
+      api("/businesses/" + activeBusiness.id + "/members"),
+      api("/businesses/" + activeBusiness.id + "/members/invitations")
+    ]);
     const tbody = $("#team-member-rows");
     tbody.replaceChildren();
     const branchNames = new Map(branches.map(branch => [branch.id, branch.name]));
@@ -476,16 +479,82 @@ async function loadTeam() {
       const name = document.createElement("strong"); name.textContent = member.name;
       const email = document.createElement("small"); email.textContent = member.email;
       person.append(name, email); row.append(person);
-      const role = document.createElement("td"); role.textContent = member.role.replaceAll("_", " ").replace(/\b\w/g, x => x.toUpperCase()); row.append(role);
+      const role = document.createElement("td"); role.textContent = member.role.replaceAll("_", " ").replace(/\\b\\w/g, x => x.toUpperCase()); row.append(role);
       const parent = (result.items || []).find(item => item.membership_id === member.reports_to_membership_id);
       const reports = document.createElement("td"); reports.textContent = parent ? parent.name : "—"; row.append(reports);
       const branch = document.createElement("td"); branch.textContent = (member.branch_ids || []).map(id => branchNames.get(id) || "Assigned branch").join(", ") || "All branches"; row.append(branch);
       const status = document.createElement("td"); status.textContent = member.status === "active" ? member.account_status : member.status; row.append(status);
+      const actions = document.createElement("td");
+      if (["owner", "admin"].includes(activeRole) && !["owner", "admin"].includes(member.role)) {
+        const edit = document.createElement("button"); edit.type = "button"; edit.className = "secondary"; edit.textContent = "Edit role";
+        edit.addEventListener("click", async () => {
+          const roleChoice = prompt("Enter role: manager, cashier or staff", member.role);
+          if (!roleChoice) return;
+          const nextRole = roleChoice.trim().toLowerCase();
+          if (!["manager", "cashier", "staff"].includes(nextRole)) { showMessage($("#team-message"), "Choose manager, cashier or staff.", "error"); return; }
+          const parents = (result.items || []).filter(x => ["owner", "admin", "manager"].includes(x.role) && x.status === "active");
+          const parentList = parents.map((x, i) => (i + 1) + ". " + x.name + " (" + x.role + ")").join("\\n");
+          const parentNumber = prompt("Choose reporting manager number:\\n" + parentList, String(Math.max(1, parents.findIndex(x => x.membership_id === member.reports_to_membership_id) + 1)));
+          const parent = parents[Number(parentNumber) - 1];
+          if (!parent) { showMessage($("#team-message"), "Select a valid reporting manager.", "error"); return; }
+          try {
+            await api("/businesses/" + activeBusiness.id + "/members/" + member.membership_id + "/role", {method:"PATCH", body:JSON.stringify({role:nextRole, reports_to_membership_id:parent.membership_id})});
+            showMessage($("#team-message"), "Team role updated.", "success"); await loadTeam();
+          } catch(error) { showMessage($("#team-message"), error.message, "error"); }
+        });
+        actions.append(edit);
+        const branchesButton = document.createElement("button"); branchesButton.type = "button"; branchesButton.className = "secondary"; branchesButton.textContent = "Branches";
+        branchesButton.addEventListener("click", async () => {
+          const choices = branches.filter(x => x.status === "active");
+          const list = choices.map((x,i)=>(i+1)+". "+x.name).join("\\n");
+          const answer = prompt("Enter branch numbers separated by commas:\\n"+list, choices.map((x,i)=>(member.branch_ids||[]).includes(x.id)?i+1:null).filter(Boolean).join(","));
+          if (answer === null) return;
+          const selected = answer.split(",").map(x=>Number(x.trim())).filter(Number.isInteger).map(n=>choices[n-1]).filter(Boolean);
+          if (!selected.length) { showMessage($("#team-message"), "Select at least one valid branch.", "error"); return; }
+          try {
+            await api("/businesses/" + activeBusiness.id + "/members/" + member.membership_id + "/branches", {method:"PUT", body:JSON.stringify({branch_ids:selected.map(x=>x.id)})});
+            showMessage($("#team-message"), "Branch access updated.", "success"); await loadTeam();
+          } catch(error) { showMessage($("#team-message"), error.message, "error"); }
+        });
+        actions.append(branchesButton);
+        const toggle = document.createElement("button"); toggle.type = "button"; toggle.className = "secondary"; toggle.textContent = member.status === "active" ? "Deactivate" : "Reactivate";
+        toggle.addEventListener("click", async () => {
+          const active = member.status !== "active";
+          if (!confirm((active ? "Reactivate " : "Deactivate ") + member.name + "?")) return;
+          try {
+            await api("/businesses/" + activeBusiness.id + "/members/" + member.membership_id + "/status", {method:"PATCH", body:JSON.stringify({active})});
+            showMessage($("#team-message"), "Team member status updated.", "success"); await loadTeam();
+          } catch(error) { showMessage($("#team-message"), error.message, "error"); }
+        });
+        actions.append(toggle);
+      }
+      row.append(actions);
       tbody.append(row);
     });
     if (!tbody.children.length) {
       const row = document.createElement("tr"); const cell = document.createElement("td");
-      cell.colSpan = 5; cell.className = "empty"; cell.textContent = "No team members found."; row.append(cell); tbody.append(row);
+      cell.colSpan = 6; cell.className = "empty"; cell.textContent = "No team members found."; row.append(cell); tbody.append(row);
+    }
+    const inviteRows = $("#team-invitation-rows");
+    inviteRows.replaceChildren();
+    (invitationResult.items || []).forEach(invite => {
+      const row = document.createElement("tr");
+      const emailCell = document.createElement("td"); emailCell.textContent = invite.email; row.append(emailCell);
+      const roleCell = document.createElement("td"); roleCell.textContent = invite.role; row.append(roleCell);
+      const expiryCell = document.createElement("td"); expiryCell.textContent = new Date(invite.expires_at).toLocaleString(); row.append(expiryCell);
+      const actionCell = document.createElement("td");
+      const cancel = document.createElement("button"); cancel.type="button"; cancel.className="secondary"; cancel.textContent="Cancel";
+      cancel.addEventListener("click", async () => {
+        if (!confirm("Cancel invitation for " + invite.email + "?")) return;
+        try {
+          await api("/businesses/" + activeBusiness.id + "/members/invitations/" + invite.invitation_id, {method:"DELETE"});
+          showMessage($("#team-message"), "Invitation cancelled.", "success"); await loadTeam();
+        } catch(error) { showMessage($("#team-message"), error.message, "error"); }
+      });
+      actionCell.append(cancel); row.append(actionCell); inviteRows.append(row);
+    });
+    if (!inviteRows.children.length) {
+      const row=document.createElement("tr"), cell=document.createElement("td"); cell.colSpan=4; cell.className="empty"; cell.textContent="No pending invitations."; row.append(cell); inviteRows.append(row);
     }
   } catch (error) {
     showMessage($("#team-message"), error.message, "error");
@@ -509,6 +578,7 @@ $("#invite-form").addEventListener("submit", async event => {
 });
 
 $("#team-refresh").addEventListener("click", () => loadTeam());
+$("#team-invites-refresh").addEventListener("click", () => loadTeam());
 $("#copy-invite").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("#invite-token").textContent); showMessage($("#workspace-message"), "Invitation token copied.", "success"); }
   catch { showMessage($("#workspace-message"), "Clipboard access is unavailable. Select and copy the token manually.", "error"); }

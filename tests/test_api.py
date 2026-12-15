@@ -831,3 +831,71 @@ def test_business_owner_and_branch_manager_can_manage_their_team(client):
     cashier_token = cashier.json()["access_token"]
     no_team_access = client.get(f"/api/v1/businesses/{business_id}/members", headers=auth(cashier_token))
     assert no_team_access.status_code == 403
+
+
+
+def test_owner_can_edit_member_role_branches_status_and_cancel_invitation(client):
+    owner = create_owner(client, "team-edit-owner@example.com")
+    business_id = owner["business"]["id"]
+    first_branch = owner["first_branch"]["id"]
+    headers = auth(owner["access_token"])
+    second = client.post(
+        f"/api/v1/businesses/{business_id}/branches",
+        headers=headers,
+        json={"name": "Velachery", "code": "VEL"},
+    )
+    assert second.status_code == 201, second.text
+    second_branch = second.json()["id"]
+
+    invite = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=headers,
+        json={"email": "team-edit-staff@example.com", "role": "staff", "branch_ids": [first_branch]},
+    )
+    assert invite.status_code == 201, invite.text
+    accepted = client.post("/api/v1/auth/accept-invitation", json={
+        "token": invite.json()["one_time_invitation_token"],
+        "full_name": "Team Edit Staff",
+        "password": "A-Strong-Staff-Password-123",
+    })
+    assert accepted.status_code == 201, accepted.text
+
+    members = client.get(f"/api/v1/businesses/{business_id}/members", headers=headers)
+    member = next(x for x in members.json()["items"] if x["email"] == "team-edit-staff@example.com")
+    role_update = client.patch(
+        f"/api/v1/businesses/{business_id}/members/{member['membership_id']}/role",
+        headers=headers,
+        json={"role": "cashier", "reports_to_membership_id": next(x["membership_id"] for x in members.json()["items"] if x["role"] == "owner")},
+    )
+    assert role_update.status_code == 200, role_update.text
+    assert role_update.json()["role"] == "cashier"
+
+    branch_update = client.put(
+        f"/api/v1/businesses/{business_id}/members/{member['membership_id']}/branches",
+        headers=headers,
+        json={"branch_ids": [second_branch]},
+    )
+    assert branch_update.status_code == 200, branch_update.text
+    status_update = client.patch(
+        f"/api/v1/businesses/{business_id}/members/{member['membership_id']}/status",
+        headers=headers,
+        json={"active": False},
+    )
+    assert status_update.status_code == 200
+    assert status_update.json()["status"] == "revoked"
+
+    pending = client.post(
+        f"/api/v1/businesses/{business_id}/members/invitations",
+        headers=headers,
+        json={"email": "cancel-me@example.com", "role": "staff", "branch_ids": [first_branch]},
+    )
+    assert pending.status_code == 201
+    listed = client.get(f"/api/v1/businesses/{business_id}/members/invitations", headers=headers)
+    assert any(x["email"] == "cancel-me@example.com" for x in listed.json()["items"])
+    cancelled = client.delete(
+        f"/api/v1/businesses/{business_id}/members/invitations/{pending.json()['invitation_id']}",
+        headers=headers,
+    )
+    assert cancelled.status_code == 200
+    after = client.get(f"/api/v1/businesses/{business_id}/members/invitations", headers=headers)
+    assert all(x["email"] != "cancel-me@example.com" for x in after.json()["items"])

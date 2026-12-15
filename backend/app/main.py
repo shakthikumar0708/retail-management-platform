@@ -981,6 +981,75 @@ def update_member_status(business_id: uuid.UUID, membership_id: uuid.UUID, paylo
     return {"membership_id": str(member.id), "status": member.status}
 
 
+@app.patch("/api/v1/businesses/{business_id}/members/{membership_id}/role", tags=["members"])
+def update_member_role(business_id: uuid.UUID, membership_id: uuid.UUID, payload: MemberRoleUpdate, db: Db, user: CurrentUser):
+    owner = membership_or_404(db, user, business_id)
+    if owner.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Only the Business Owner or Admin can change team roles.")
+    require_permission(owner, "members:write")
+    member = db.scalar(select(BusinessMembership).where(
+        BusinessMembership.business_id == business_id, BusinessMembership.id == membership_id
+    ))
+    if member is None or member.role in {"owner", "admin"}:
+        raise HTTPException(status_code=404, detail="Team member not found.")
+    parent = db.scalar(select(BusinessMembership).where(
+        BusinessMembership.business_id == business_id,
+        BusinessMembership.id == payload.reports_to_membership_id,
+        BusinessMembership.status == "active",
+    ))
+    if parent is None or parent.role not in {"owner", "admin", "manager"}:
+        raise HTTPException(status_code=422, detail="Choose an active Owner, Admin or Manager as reporting manager.")
+    if payload.role == "manager" and parent.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=422, detail="A Branch Manager must report to the Business Owner or Admin.")
+    member.role = payload.role
+    member.reports_to_membership_id = parent.id
+    audit(db, business_id, user.id, "member.role_changed", "membership", member.id,
+          metadata={"role": member.role, "reports_to_membership_id": str(parent.id)})
+    commit_or_conflict(db)
+    return {"membership_id": str(member.id), "role": member.role,
+            "reports_to_membership_id": str(parent.id)}
+
+
+@app.get("/api/v1/businesses/{business_id}/members/invitations", tags=["members"])
+def business_list_pending_invitations(business_id: uuid.UUID, db: Db, user: CurrentUser):
+    viewer = membership_or_404(db, user, business_id)
+    if viewer.role not in {"owner", "admin", "manager"}:
+        raise HTTPException(status_code=403, detail="Team invitation access is not permitted.")
+    now = datetime.now(timezone.utc)
+    query = select(MemberInvitation).where(
+        MemberInvitation.business_id == business_id,
+        MemberInvitation.accepted_at.is_(None),
+        MemberInvitation.expires_at > now,
+    )
+    if viewer.role == "manager":
+        query = query.where(MemberInvitation.invited_by == user.id)
+    rows = db.scalars(query.order_by(MemberInvitation.created_at.desc())).all()
+    return {"items": [{
+        "invitation_id": str(item.id), "email": item.email, "role": item.role,
+        "expires_at": item.expires_at.isoformat(),
+    } for item in rows]}
+
+
+@app.delete("/api/v1/businesses/{business_id}/members/invitations/{invitation_id}", tags=["members"])
+def business_cancel_invitation(business_id: uuid.UUID, invitation_id: uuid.UUID, db: Db, user: CurrentUser):
+    viewer = membership_or_404(db, user, business_id)
+    if viewer.role not in {"owner", "admin", "manager"}:
+        raise HTTPException(status_code=403, detail="You cannot cancel team invitations.")
+    invitation = db.scalar(select(MemberInvitation).where(
+        MemberInvitation.id == invitation_id,
+        MemberInvitation.business_id == business_id,
+        MemberInvitation.accepted_at.is_(None),
+    ))
+    if invitation is None:
+        raise HTTPException(status_code=404, detail="Pending invitation not found.")
+    if viewer.role == "manager" and invitation.invited_by != user.id:
+        raise HTTPException(status_code=403, detail="You can cancel only invitations you created.")
+    invitation.expires_at = datetime.now(timezone.utc)
+    audit(db, business_id, user.id, "member.invitation_cancelled", "invitation", invitation.id)
+    commit_or_conflict(db)
+    return {"invitation_id": str(invitation.id), "status": "cancelled"}
+
+
 @app.put("/api/v1/businesses/{business_id}/members/{membership_id}/branches", tags=["members"])
 def update_member_branches(business_id: uuid.UUID, membership_id: uuid.UUID, payload: MemberBranchesUpdate, db: Db, user: CurrentUser):
     owner = membership_or_404(db, user, business_id)
